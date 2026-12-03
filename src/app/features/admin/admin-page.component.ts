@@ -1,3 +1,4 @@
+import { AdminOrderRecoveryComponent } from './admin-order-recovery.component';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { getUserFriendlyError } from '../../core/utils/user-friendly-error';
@@ -12,7 +13,7 @@ import { formatPaymentDeadline } from '../../core/config/shipping.config';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AdminOrderRecoveryComponent],
   template: `
     <section class="card" *ngIf="!auth.isAuthenticated(); else panel">
       <h1>Acceso administrador</h1>
@@ -47,6 +48,7 @@ import { formatPaymentDeadline } from '../../core/config/shipping.config';
             <button class="btn" routerLink="/admin/clientes">Clientes</button>
             <button class="btn" routerLink="/admin/productos">Productos</button>
             <button class="btn" routerLink="/admin/portada">Portada</button>
+            <button class="btn" routerLink="/admin/cupones">Cupones</button>
             <button class="btn" routerLink="/admin/pagos">Pagos</button>
             <button class="btn" (click)="logout()">Salir</button>
           </div>
@@ -67,7 +69,11 @@ import { formatPaymentDeadline } from '../../core/config/shipping.config';
             <strong>Cuenta:</strong> {{ order.accountMode || 'guest' }} ·
             <strong>Envío:</strong> {{ shippingLabel(order) }} ·
             <strong>Subtotal:</strong> {{ (order.subtotal ?? 0) | currency:'EUR' }} ·
-            <strong *ngIf="(order.discountAmount ?? 0) > 0">Cupón {{ order.couponCode }}: -{{ (order.discountAmount ?? 0) | currency:'EUR' }} ·</strong>
+            @if (order.couponSnapshot; as snapshot) {
+              <strong>Cupón {{ snapshot.code }}: −{{ snapshot.discountCents / 100 | currency:'EUR' }} · Base {{ snapshot.eligibleCents / 100 | currency:'EUR' }} ·</strong>
+            } @else if ((order.discountAmount ?? order.promotions?.firstOrderDiscount?.discountAmount ?? 0) > 0) {
+              <strong>Cupón {{ order.couponCode ?? order.promotions?.firstOrderDiscount?.code }}: −{{ (order.discountAmount ?? order.promotions?.firstOrderDiscount?.discountAmount ?? 0) | currency:'EUR' }} ·</strong>
+            }
             <strong>Total:</strong> {{ (order.total ?? 0) | currency:'EUR' }} ·
             <strong>📅:</strong> {{ order.deliveryDate ? (order.deliveryDate | date:'dd/MM') : 'N/A' }} ·
             <strong>🕒:</strong> {{ order.deliverySlot || 'N/A' }} ·
@@ -80,12 +86,20 @@ import { formatPaymentDeadline } from '../../core/config/shipping.config';
               {{ item.quantity }} x {{ item.name }}
               <small *ngIf="item.description"> — {{ item.description }}</small>
               <ul *ngIf="item.customization?.length">
-                <li *ngFor="let option of item.customization">{{ option.label }}: {{ option.value }}<span *ngIf="option.priceModifier"> (+{{ option.priceModifier | currency:'EUR' }})</span></li>
+                <li *ngFor="let option of item.customization">{{ option.label }}: {{ option.value }}<span *ngIf="option.priceModifier"> (+{{ option.priceModifier | currency:'EUR' }})</span><span *ngIf="option.groupKey === 'extraFilling' && item.quantity > 1 && option.totalPriceModifier"> · Total {{ option.totalPriceModifier | currency:'EUR' }}</span></li>
               </ul>
             </li>
           </ul>
           <p *ngIf="order.notes"><strong>Notas:</strong> {{ order.notes }}</p>
 
+          @if (order.lastRecovery; as recovery) {
+            <p class="payment-hint">Recuperado el {{ recovery.at | date:'short' }} · {{ recovery.mode === 'paid' ? 'Pago verificado' : 'Nuevo plazo de pago' }}</p>
+          }
+          @if (order.lastRecovery || isRecoveryCandidate(order)) {
+            <app-admin-order-recovery [order]="order" (recovered)="loadOrders()" />
+          }
+
+          @if (!isRecoveryCandidate(order)) {
           <div class="payment-tools">
             <div class="payment-main">
               <label class="payment-check">
@@ -115,6 +129,7 @@ import { formatPaymentDeadline } from '../../core/config/shipping.config';
             <input #signature placeholder="Firma (obligatoria si entregado)" />
             <button class="btn btn-primary" (click)="updateStatus(order.orderId, nextStatus.value, note.value, signature.value)">Guardar estado</button>
           </div>
+          }
         </article>
       </section>
     </ng-template>
@@ -215,6 +230,11 @@ export class AdminPageComponent {
     } catch (error) {
       this.notifications.updateError(id, 'No se pudo actualizar el pedido', getUserFriendlyError(error));
     }
+  }
+
+  isRecoveryCandidate(order: AdminOrder): boolean {
+    return order.status === 'cancelado' && (order.cancellationReason === 'payment_expired' ||
+      (!order.cancellationReason && !!order.inventoryReleasedAt));
   }
 
   isPaid(order: AdminOrder): boolean {

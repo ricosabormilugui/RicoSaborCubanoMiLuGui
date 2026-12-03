@@ -8,3 +8,8 @@ export function buildWhatsAppContactUrl(message = DEFAULT_CONTACT_MESSAGE): stri
   const text = String(message ?? '').trim();
   return `https://wa.me/${BUSINESS_PHONE}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 }
+
+export function buildWhatsAppCustomerUrl(phone?: string | null): string | null {
+  const digits = String(phone ?? '').replace(/\D/g, '');
+  return /^[1-9]\d{9,14}$/.test(digits) ? `https://wa.me/${digits}` : null;
+}

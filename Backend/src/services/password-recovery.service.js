@@ -46,6 +46,8 @@ export function createPasswordRecoveryService({
       try {
         await emailSender({
           to: user.email,
+          userId: String(user._id),
+          tokenHash,
           fullName: user.fullName,
           resetUrl: resetUrlBuilder(rawToken, sanitizePasswordResetReturnUrl(returnUrl)),
           expiresInMinutes: ttlMinutes

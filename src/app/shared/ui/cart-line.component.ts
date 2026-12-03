@@ -37,6 +37,13 @@ export type CartLineMode = 'cart' | 'summary';
                 <p>{{ line }}</p>
               }
             </div>
+            @for (option of item().customization ?? []; track $index) {
+              @if (option.groupKey === 'fillings' || option.groupKey === 'extraFilling') {
+                <p class="custom-inline">{{ option.label }} · {{ option.value }}
+                  @if (option.priceModifier) { · +{{ option.priceModifier | currency:'EUR' }} }
+                </p>
+              }
+            }
           } @else {
             <div class="custom">
               @for (option of item().customization; track option.label + option.value; let first = $first) {
@@ -80,6 +87,16 @@ export type CartLineMode = 'cart' | 'summary';
               <app-icon name="trash" [size]="17" />
             </button>
           </div>
+        }
+        @if (item().extraFillingReview; as review) {
+          <p class="stock is-conflict" aria-live="polite">
+            {{ review.removed ? 'El relleno extra ya no está disponible.' : 'El precio de esta personalización ha cambiado.' }}
+            Nuevo precio por unidad {{ review.unitPrice | currency:'EUR' }}.
+            <button type="button" class="adjust" (click)="acceptExtraFillingReview()">
+              {{ review.removed ? 'Quitar relleno extra' : 'Aceptar nuevo precio' }}
+            </button>
+            @if (extraFillingReviewError()) { <span>{{ extraFillingReviewError() }}</span> }
+          </p>
         }
         @if (hint()) {
           <p class="stock" [class.is-out]="hintKind() === 'out'" [class.is-conflict]="hintKind() === 'conflict' || hintKind() === 'max'" aria-live="polite">
@@ -249,6 +266,7 @@ export type CartLineMode = 'cart' | 'summary';
 export class CartLineComponent {
   readonly cart = inject(CartService);
   readonly item = input.required<CartItem>();
+  readonly extraFillingReviewError = signal('');
   readonly mode = input<CartLineMode>('cart');
   readonly removed = output<CartItem>();
 
@@ -256,6 +274,11 @@ export class CartLineComponent {
 
   isSummary(): boolean {
     return this.mode() === 'summary';
+  }
+
+  acceptExtraFillingReview(): void {
+    this.extraFillingReviewError.set(this.cart.acceptExtraFillingReview(this.item().productId)
+      ? '' : 'Reduce la cantidad antes de unir estas líneas.');
   }
 
   thumb(): string | null {
@@ -273,6 +296,7 @@ export class CartLineComponent {
 
   summaryCustomizationLines(): string[] {
     const values = (this.item().customization ?? [])
+      .filter((option) => option.groupKey !== 'fillings' && option.groupKey !== 'extraFilling')
       .map((option) => String(option.value ?? '').trim())
       .filter(Boolean);
     if (!values.length) return [];

@@ -1,8 +1,10 @@
+import { isCakeProduct } from "./order-preparation.service.js";
 import { readFileSync } from "node:fs";
 
 const CONFIG = JSON.parse(readFileSync(new URL("../config/product-customization.json", import.meta.url), "utf8"));
 
 export const PRODUCT_CUSTOMIZATION_GROUPS = CONFIG.groups;
+export const EXTRA_FILLING_GROUP = CONFIG.extraFillingGroup;
 
 export function roundMoney(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
@@ -58,6 +60,44 @@ export function normalizeProductCustomizationOptions(value = {}) {
   return {
     ...Object.fromEntries(PRODUCT_CUSTOMIZATION_GROUPS.map((definition) => [definition.key, normalizeList(value?.[definition.key])])),
     groupSettings
+  };
+}
+
+export function validateExtraFilling(product) {
+  const options = product.customizationOptions;
+  const config = options?.extraFilling;
+  if (config == null) return null;
+  const { fillingIds, priceCents, pricesBySize } = config;
+  const isPrice = value => Number.isSafeInteger(value) && value >= 0;
+  if (!isCakeProduct(product) || !Array.isArray(fillingIds) || !fillingIds.length ||
+      new Set(fillingIds).size !== fillingIds.length || fillingIds.some(id => !options.fillings?.some(option => option.id === id))) {
+    return "Activa el relleno extra en una tarta y elige sus rellenos disponibles.";
+  }
+  if (pricesBySize != null) {
+    const sizes = options.sizes ?? [];
+    if (priceCents != null || !sizes.length || options.groupSettings?.sizes?.selectionType === "multiple" ||
+        typeof pricesBySize !== "object" || Array.isArray(pricesBySize) ||
+        Object.keys(pricesBySize).length !== sizes.length ||
+        sizes.some(size => !Object.hasOwn(pricesBySize, size.id) || !isPrice(pricesBySize[size.id]))) {
+      return "Indica un suplemento válido por cada tamaño. La selección de tamaño debe ser única.";
+    }
+  } else if (!isPrice(priceCents)) {
+    return "Indica un suplemento válido para el relleno extra.";
+  }
+  return null;
+}
+
+export function getExtraFillingGroup(product, selectedSizeId) {
+  const options = normalizeProductCustomizationOptions(product?.customizationOptions);
+  const config = product?.customizationOptions?.extraFilling;
+  if (!config || validateExtraFilling({ ...product, customizationOptions: { ...options, extraFilling: config } })) return null;
+  const price = config.pricesBySize == null ? config.priceCents : config.pricesBySize[selectedSizeId];
+  if (!Number.isSafeInteger(price)) return null;
+  return {
+    ...EXTRA_FILLING_GROUP,
+    options: options.fillings.filter(option => config.fillingIds.includes(option.id)).map(option => ({
+      id: option.id, name: option.name, priceModifier: price / 100
+    }))
   };
 }
 

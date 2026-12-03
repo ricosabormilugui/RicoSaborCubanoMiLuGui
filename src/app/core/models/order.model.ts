@@ -1,11 +1,28 @@
+export interface CouponSnapshot {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  eligibleCents: number;
+  discountCents: number;
+}
+
+export type CouponQuoteTotals = Pick<CouponSnapshot, 'eligibleCents' | 'discountCents'> & { subtotalCents: number };
+
 export interface CartCustomizationSelection {
   groupKey?: string;
   optionId?: string;
   label: string;
   value: string;
   priceModifier?: number;
+  totalPriceModifier?: number;
   /** Campo legado de carritos anteriores. */
   price?: number;
+}
+
+export interface ConfirmedExtraFilling {
+  name: string;
+  quantity: number;
+  extra: CartCustomizationSelection;
 }
 
 export interface CartItem {
@@ -24,6 +41,12 @@ export interface CartItem {
   baseProductId?: string;
   configurationId?: string;
   customization?: CartCustomizationSelection[];
+  extraFillingReview?: {
+    customization: CartCustomizationSelection[];
+    basePrice: number;
+    unitPrice: number;
+    removed: boolean;
+  };
   requiresAdvancePayment?: boolean;
   preparationNoticeHours?: number;
   /** Copia de Product.trackStock. Si es false o ausente, no hay inventario limitado. */
@@ -115,6 +138,7 @@ export interface OrderPayload {
   marketingConsent?: boolean;
   legalConsent?: boolean;
   couponCode?: string | null;
+  couponSnapshot?: CouponSnapshot | null;
   discountAmount?: number;
   discountType?: 'percent' | string | null;
   discountPercent?: number;

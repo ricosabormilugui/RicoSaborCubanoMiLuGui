@@ -2,7 +2,6 @@ import { Injectable } from '@angular/core';
 import { resolveApiBaseUrl } from '../config/api.config';
 import { AdminAuthService } from './admin-auth.service';
 import {
-  AdminCustomerCouponFilter,
   AdminCustomerListResult,
   AdminCustomerMarketingFilter,
   AdminCustomerOrdersFilter
@@ -12,7 +11,6 @@ export interface AdminCustomerListParams {
   search?: string;
   marketingFilter?: AdminCustomerMarketingFilter;
   ordersFilter?: AdminCustomerOrdersFilter;
-  couponFilter?: AdminCustomerCouponFilter;
   page?: number;
   limit?: number;
 }
@@ -32,7 +30,6 @@ export class AdminCustomerService {
     if (params.marketingFilter === 'false') query.set('marketing', 'false');
     if (params.ordersFilter === 'with_orders') query.set('hasOrders', 'true');
     if (params.ordersFilter === 'without_orders') query.set('hasOrders', 'false');
-    if (params.couponFilter) query.set('couponStatus', params.couponFilter);
     query.set('page', String(params.page ?? 1));
     query.set('limit', String(params.limit ?? 50));
 

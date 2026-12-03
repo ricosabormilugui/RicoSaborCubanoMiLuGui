@@ -195,6 +195,25 @@ export class CatalogService {
     return isCatalogAvailabilityStale(this.lastLoadAt, now);
   }
 
+  private pendingCatalogSearch: string | null = null;
+
+  stageCatalogSearch(query: string): void {
+    this.pendingCatalogSearch = query;
+    try { globalThis.sessionStorage.setItem('mixsabor.catalog-search.pending', query); } catch {}
+  }
+
+  takeCatalogSearch(): string | null {
+    const pending = this.pendingCatalogSearch;
+    this.pendingCatalogSearch = null;
+    try {
+      const query = globalThis.sessionStorage.getItem('mixsabor.catalog-search.pending');
+      globalThis.sessionStorage.removeItem('mixsabor.catalog-search.pending');
+      return query ?? pending;
+    } catch {
+      return pending;
+    }
+  }
+
   async refreshAvailability({ force = false } = {}): Promise<void> {
     if (!force && !this.isAvailabilityStale()) return;
     return this.loadProducts({ force: true });

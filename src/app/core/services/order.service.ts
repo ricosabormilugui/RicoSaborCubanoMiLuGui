@@ -1,5 +1,5 @@
 import { Injectable, effect, untracked } from '@angular/core';
-import { CheckoutFormData, DeliveryQuote, OrderPayload, PaymentMethod } from '../models/order.model';
+import { CheckoutFormData, ConfirmedExtraFilling, CouponQuoteTotals, CouponSnapshot, DeliveryQuote, OrderPayload, PaymentMethod } from '../models/order.model';
 import { resolveApiBaseUrl } from '../config/api.config';
 import { getCheckoutPaymentInstructions, getPaymentMethodLabel } from '../config/payment.config';
 import { CartService } from './cart.service';
@@ -22,6 +22,20 @@ export interface SubmitOrderResponse {
   warning?: string;
   paymentExpiresAt?: string | null;
   paymentStatus?: string;
+  coupon?: ConfirmedCoupon;
+  extraFillings?: ConfirmedExtraFilling[];
+  total?: number;
+}
+
+export interface ConfirmedCoupon {
+  code?: string | null;
+  valid?: boolean;
+  discountAmount?: number;
+  snapshot?: CouponSnapshot;
+}
+
+export interface OrderCouponProof {
+  quote?: CouponQuoteTotals;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -78,13 +92,6 @@ export class OrderService {
       marketingConsent: data.marketingConsent,
       legalConsent: data.legalConsent,
       couponCode: this.normalizeCouponCode(data.couponCode),
-      promotions: {
-        firstOrderDiscount: {
-          code: this.normalizeCouponCode(data.couponCode) || '',
-          percent: 10,
-          status: this.normalizeCouponCode(data.couponCode) ? 'requested' : 'not_requested'
-        }
-      },
       payment: {
         method: data.paymentMethod,
         status: 'pending',
@@ -122,9 +129,9 @@ export class OrderService {
     };
   }
 
-  async submitOrder(payload: OrderPayload): Promise<SubmitOrderResponse> {
+  async submitOrder(payload: OrderPayload, proof?: OrderCouponProof): Promise<SubmitOrderResponse> {
     const idempotencyKey = this.orderIntent.keyFor(payload);
-    return this.submitToBackend(payload, idempotencyKey);
+    return this.submitToBackend(payload, idempotencyKey, proof);
   }
 
   completeOrderIntent(): void {
@@ -137,7 +144,8 @@ export class OrderService {
 
   private async submitToBackend(
     payload: OrderPayload,
-    idempotencyKey: string
+    idempotencyKey: string,
+    proof?: OrderCouponProof
   ): Promise<SubmitOrderResponse> {
     try {
       const data = await requestJson<{
@@ -147,7 +155,8 @@ export class OrderService {
         notifications?: {
           email?: { sent?: boolean; warning?: string | null };
         };
-        coupon?: { valid?: boolean; discountAmount?: number; code?: string | null };
+        coupon?: ConfirmedCoupon;
+        extraFillings?: ConfirmedExtraFilling[];
         totals?: { total?: number };
         paymentExpiresAt?: string | null;
         paymentStatus?: string;
@@ -160,17 +169,14 @@ export class OrderService {
             ? { Authorization: `Bearer ${this.customerAuth.token()}` }
             : {})
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, couponQuote: proof?.quote })
       }, 'No hemos podido enviar tu pedido. Inténtalo de nuevo.', 15_000);
 
       const warningParts: string[] = [];
 
-      if (data.coupon?.valid && Number(data.coupon.discountAmount ?? 0) > 0) {
-        warningParts.push(`Cupón ${data.coupon.code ?? 'PRIMER10'} aplicado: -${Number(data.coupon.discountAmount ?? 0).toFixed(2)} €.`);
-      }
-
       if (Array.isArray(data.warnings) && data.warnings.length) {
-        warningParts.push(...data.warnings);
+        warningParts.push(...data.warnings.map(warning => warning === 'email-not-sent'
+          ? 'El pedido se ha guardado, pero no se pudo enviar el aviso por correo.' : warning));
       }
 
       return {
@@ -179,7 +185,10 @@ export class OrderService {
         destination: '',
         warning: warningParts.length ? warningParts.join(' | ') : undefined,
         paymentExpiresAt: data.paymentExpiresAt ?? null,
-        paymentStatus: data.paymentStatus
+        paymentStatus: data.paymentStatus,
+        coupon: data.coupon?.valid ? data.coupon : undefined,
+        extraFillings: data.extraFillings,
+        total: data.totals?.total
       };
     } catch (error) {
       if (error instanceof Error) {

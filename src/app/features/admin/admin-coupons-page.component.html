@@ -1,0 +1,243 @@
+<main class="coupons">
+  <header class="heading">
+    <div>
+      <h1>Cupones</h1>
+      <p class="muted">Gestiona descuentos y consulta los usos registrados por pedido.</p>
+    </div>
+    <a class="btn" routerLink="/admin/dashboard">Volver a administración</a>
+  </header>
+
+  @if (summary(); as totals) {
+    <dl class="indicators" aria-label="Indicadores del motor general">
+      <div><dt>Habilitados en vigencia</dt><dd>{{ totals.enabledInWindow }}</dd></div>
+      <div><dt>Usos confirmados</dt><dd>{{ totals.consumed }}</dd></div>
+      <div><dt>Reservas activas</dt><dd>{{ totals.reserved }}</dd></div>
+      <div><dt>Descuentos confirmados</dt><dd>{{ totals.discountCents / 100 | currency:'EUR' }}</dd></div>
+    </dl>
+    @if (capabilityNotice(totals); as notice) { <p class="notice">{{ notice }}</p> }
+  } @else if (summaryError()) {
+    <p class="error" role="alert">No se pudieron cargar los indicadores.
+      <button class="btn" type="button" (click)="loadSummary()">Reintentar</button>
+    </p>
+  } @else {
+    <p class="muted" role="status">Cargando indicadores…</p>
+  }
+
+
+  @if (success()) { <p class="success" role="status">{{ success() }}</p> }
+  @if (actionError() && !form) { <p class="error" role="alert">{{ actionError() }}</p> }
+
+  @if (form; as draft) {
+    <section class="panel" aria-labelledby="editor-title">
+      <h2 #editorTitle id="editor-title" tabindex="-1">{{ editing ? 'Editar ' + editing.code : 'Nuevo cupón' }}</h2>
+      <form #editor="ngForm" (ngSubmit)="save(editor)">
+        <fieldset [disabled]="saving()">
+          <div class="fields">
+            <label>Código <small>obligatorio</small>
+              <input name="code" [(ngModel)]="draft.code" [readOnly]="!!editing" required maxlength="48" autocomplete="off" />
+            </label>
+            <label>Tipo
+              <select name="type" [(ngModel)]="draft.type"><option value="percent">Porcentaje</option><option value="fixed">Importe fijo</option></select>
+            </label>
+            <label>{{ draft.type === 'percent' ? 'Descuento (%)' : 'Descuento (€)' }} <small>obligatorio</small>
+              <input name="amount" type="number" [(ngModel)]="draft.amount" required min="0.01" [max]="draft.type === 'percent' ? 100 : 1000000" step="0.01" />
+            </label>
+            <label>Subtotal mínimo (€)
+              <input name="minimum" type="number" [(ngModel)]="draft.minimum" min="0" step="0.01" placeholder="Sin mínimo" />
+            </label>
+          </div>
+          <div class="checks">
+            <label><input name="enabled" type="checkbox" [(ngModel)]="draft.enabled" /> Habilitado</label>
+
+            <label><input name="allowSaleItems" type="checkbox" [(ngModel)]="draft.allowSaleItems" /> Incluye productos en oferta</label>
+          </div>
+          <div class="fields">
+            <label>Elegibilidad
+              <select name="eligibility" [ngModel]="draft.eligibility" (ngModelChange)="setEligibility($event)">
+                <option value="all">Todos los clientes</option><option value="first">Primera compra</option>
+                <option value="second">Segunda compra</option><option value="returning">Clientes recurrentes</option>
+                <option value="specific">Clientes específicos</option>
+              </select>
+            </label>
+            <label>Asignación
+              <select name="assignmentMode" [(ngModel)]="draft.assignmentMode">
+                <option value="general" [disabled]="draft.eligibility === 'specific'">General</option>
+                <option value="manual">Manual</option>
+                <option value="automatic" [disabled]="draft.eligibility === 'specific' || draft.eligibility === 'first'">Automática al completar un pedido</option>
+              </select>
+            </label>
+            @if (draft.assignmentMode !== 'general') {
+              <label>Caducidad individual (días)
+                <input name="assignmentDays" type="number" min="1" max="3650" step="1" [(ngModel)]="draft.assignmentDays" placeholder="Sin caducidad individual" />
+              </label>
+            }
+          </div>
+          <details [open]="!!(draft.startsAt || draft.endsAt || draft.maxUses || draft.maxUsesPerCustomer)">
+            <summary>Vigencia y límites de uso</summary>
+            <p class="muted">Fechas opcionales en la zona horaria del dispositivo.</p>
+            <div class="fields">
+              <label>Inicio <input name="startsAt" type="datetime-local" [(ngModel)]="draft.startsAt" /></label>
+              <label>Fin <input name="endsAt" type="datetime-local" [(ngModel)]="draft.endsAt" /></label>
+              <label>Límite global <input name="maxUses" type="number" [(ngModel)]="draft.maxUses" min="1" step="1" placeholder="Ilimitado" /></label>
+              <label>Límite por cliente <input name="maxUsesPerCustomer" type="number" [(ngModel)]="draft.maxUsesPerCustomer" min="1" step="1" placeholder="Ilimitado" /></label>
+            </div>
+          </details>
+          <details [open]="!!(draft.categories.length || draft.productIds.length)">
+            <summary>Restricciones de catálogo</summary>
+            <p class="muted">Las listas vacías admiten cualquier opción. Si eliges categorías y productos, la línea debe cumplir ambas restricciones.</p>
+            @if (catalogLoading()) { <p role="status">Cargando catálogo…</p> }
+            @if (catalogError()) {
+              <p class="error" role="alert">{{ catalogError() }} <button type="button" class="btn" (click)="loadCatalog()">Reintentar catálogo</button></p>
+            }
+            <div class="scopes">
+              <fieldset>
+                <legend>Categorías · {{ draft.categories.length }} seleccionadas</legend>
+                <div class="choices">
+                  @for (category of categories(); track category.slug) {
+                    <label><input #categoryBox type="checkbox" [checked]="draft.categories.includes(category.slug)" (change)="toggleSelection('categories', category.slug, categoryBox.checked)" /> {{ category.label }}</label>
+                  }
+                  @for (id of missingSelections('categories', draft.categories); track id) {
+                    <label><input type="checkbox" checked (change)="toggleSelection('categories', id, false)" /> {{ id }} · fuera del catálogo</label>
+                  }
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>Productos · {{ draft.productIds.length }} seleccionados</legend>
+                <label class="sr-only" for="coupon-product-search">Buscar producto</label>
+                <input id="coupon-product-search" name="productSearch" type="search" placeholder="Buscar producto" [(ngModel)]="productSearch" />
+                <div class="choices">
+                  @for (product of visibleProducts(); track product.id) {
+                    <label><input #productBox type="checkbox" [checked]="draft.productIds.includes(product.id)" (change)="toggleSelection('productIds', product.id, productBox.checked)" /> {{ product.name }}</label>
+                  } @empty { @if (!catalogLoading()) { <p class="muted">No hay productos para esta búsqueda.</p> } }
+                  @for (id of missingSelections('productIds', draft.productIds); track id) {
+                    <label><input type="checkbox" checked (change)="toggleSelection('productIds', id, false)" /> {{ id }} · fuera del catálogo</label>
+                  }
+                </div>
+              </fieldset>
+            </div>
+          </details>
+          @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
+          <div class="actions">
+            <button type="submit" class="btn btn-primary">{{ saving() ? 'Guardando…' : 'Guardar cupón' }}</button>
+            <button type="button" class="btn" (click)="cancel()">Cancelar</button>
+          </div>
+        </fieldset>
+      </form>
+    </section>
+  }
+
+  <section class="panel" aria-labelledby="list-title">
+    <header class="heading">
+      <h2 id="list-title">Listado</h2>
+      @if (!form) { <button class="btn btn-primary" type="button" (click)="start()">Nuevo cupón</button> }
+    </header>
+    <form class="filters" (ngSubmit)="load()">
+      <label>Código <input name="search" type="search" [(ngModel)]="filters.search" placeholder="Buscar código" maxlength="48" /></label>
+      <label>Estado
+        <select name="status" [(ngModel)]="filters.status">
+          <option value="">Todos</option><option value="enabled">Habilitados</option><option value="disabled">Desactivados</option><option value="archived">Archivados</option>
+        </select>
+      </label>
+      <label>Tipo
+        <select name="filterType" [(ngModel)]="filters.type"><option value="">Todos</option><option value="percent">Porcentaje</option><option value="fixed">Importe fijo</option></select>
+      </label>
+      <label>Vigencia
+        <select name="validity" [(ngModel)]="filters.validity"><option value="">Todas</option><option value="current">Vigentes</option><option value="scheduled">Programados</option><option value="expired">Vencidos</option></select>
+      </label>
+      <button class="btn" type="submit" [disabled]="loading()">Filtrar</button>
+    </form>
+
+    @if (loading()) { <p class="muted" role="status">Cargando cupones…</p> }
+    @if (listError()) {
+      <p class="error" role="alert">{{ listError() }} <button type="button" class="btn" (click)="load()">Reintentar</button></p>
+    }
+    @for (coupon of coupons(); track coupon.code) {
+      <article class="coupon-card">
+        <header class="coupon-row">
+          <div>
+            <h3>{{ coupon.code }} <span>{{ discountLabel(coupon.type, coupon.value) }}</span></h3>
+            <p class="muted">{{ coupon.readOnly ? 'Histórico' : coupon.archivedAt ? 'Archivado' : coupon.enabled ? 'Habilitado' : 'Desactivado' }} · {{ validity(coupon) }}</p>
+            <p class="muted">Mínimo {{ coupon.minimumSubtotalCents / 100 | currency:'EUR' }} · {{ coupon.maxUses === null ? 'Sin límite global' : 'Límite global: ' + coupon.maxUses }}</p>
+            <p class="muted">{{ eligibilityLabels[coupon.eligibility ?? (coupon.firstOrderOnly ? 'first' : 'all')] }} · {{ modeLabels[coupon.assignmentMode ?? 'general'] }}</p>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn" [disabled]="historyLoading()" [attr.aria-expanded]="history()?.code === coupon.code" (click)="openHistory(coupon.code)">Historial</button>
+            @if (coupon.assignmentMode && coupon.assignmentMode !== 'general') {
+              <button type="button" class="btn" [disabled]="assignmentBusy()" [attr.aria-expanded]="assignments()?.code === coupon.code"
+                (click)="assignments()?.code === coupon.code ? assignments.set(null) : openAssignments(coupon.code)">Asignaciones</button>
+            }
+            @if (!isLocked(coupon)) {
+              <button type="button" class="btn" [disabled]="saving() || !!form" (click)="start(coupon)">Editar</button>
+              <button type="button" class="btn" [disabled]="saving() || !!form" (click)="setEnabled(coupon)">{{ coupon.enabled ? 'Desactivar' : 'Activar' }}</button>
+              <button type="button" class="btn archive" [disabled]="saving() || !!form" (click)="archive(coupon)">Archivar</button>
+            }
+          </div>
+        </header>
+        @if (assignments(); as selected) {
+          @if (selected.code === coupon.code) {
+            <section class="history" aria-label="Asignaciones del cupón">
+              @if (coupon.assignmentMode === 'manual' && !isLocked(coupon)) {
+                <form class="assignment-controls" (ngSubmit)="searchCustomers()">
+                  <label>Buscar cliente
+                    <input type="search" name="customerSearch" [(ngModel)]="customerSearch" placeholder="Nombre, email o teléfono" />
+                  </label>
+                  <button class="btn" type="submit" [disabled]="customersLoading()">{{ customersLoading() ? 'Buscando…' : 'Buscar' }}</button>
+                  <label>Cliente
+                    <select name="selectedCustomer" [(ngModel)]="selectedCustomer">
+                      <option value="">Selecciona un cliente</option>
+                      @for (customer of customerResults(); track customer.id) {
+                        <option [value]="customer.id">{{ customer.fullName || customer.email || customer.phone }}</option>
+                      }
+                    </select>
+                  </label>
+                  <button class="btn btn-primary" type="button" (click)="assign(coupon.code)" [disabled]="!selectedCustomer || assignmentBusy()">Asignar</button>
+                </form>
+              }
+              @if (assignmentBusy()) { <p role="status">Cargando asignaciones…</p> }
+              @if (assignmentError()) { <p class="error" role="alert">{{ assignmentError() }}</p> }
+              @for (row of selected.rows; track row._id) {
+                <div class="assignment-row">
+                  <strong>{{ row.code }} · {{ row.customerName || ("Cliente " + row.customerId) }}</strong>
+                  <span>{{ row.revokedAt ? 'Revocada' : row.expiresAt ? (assignmentExpired(row) ? 'Caducada: ' : 'Caducidad: ') + (row.expiresAt | date:'short') : 'Sin caducidad individual' }}</span>
+                  <span>{{ row.usage?.reserved || 0 }} reservados · {{ row.usage?.consumed || 0 }} consumidos · {{ row.usage?.released || 0 }} liberados</span>
+                  <div class="actions">
+                    <button class="btn" type="button" (click)="copyAssignment(row)">Copiar código</button>
+                    <button class="btn" type="button" (click)="copyAssignment(row, true)" [disabled]="!!row.revokedAt || assignmentExpired(row)">Copiar mensaje para WhatsApp</button>
+                  </div>
+                </div>
+              } @empty { @if (!assignmentBusy() && !assignmentError()) { <p class="muted">Sin asignaciones registradas.</p> } }
+              @if (selected.cursor) { <button class="btn" type="button" (click)="openAssignments(coupon.code, selected.cursor)" [disabled]="assignmentBusy()">Más asignaciones</button> }
+            </section>
+          }
+        }
+        @if (history(); as selected) {
+          @if (selected.code === coupon.code) {
+            <section class="history" [attr.aria-label]="'Historial de ' + coupon.code">
+              @if (selected.usage; as usage) {
+                <p>{{ usage.reserved }} reservados · {{ usage.consumed }} consumidos · {{ usage.released }} liberados · {{ usage.discountCents / 100 | currency:'EUR' }} confirmados</p>
+              }
+              @if (historyLoading()) { <p role="status">Cargando historial…</p> }
+              @if (historyError()) {
+                <p class="error" role="alert">{{ historyError() }}</p>
+                @if (!selected.usage) { <button type="button" class="btn" (click)="openHistory(coupon.code)">Reintentar historial</button> }
+              }
+              @for (row of selected.rows; track row._id) {
+                <div class="history-row">
+                  <strong>{{ row._id }}</strong><span>{{ stateLabels[row.state] }}</span>
+                  <span>{{ row.snapshot.discountCents / 100 | currency:'EUR' }} sobre {{ row.snapshot.eligibleCents / 100 | currency:'EUR' }}</span>
+                  <span>{{ (row.updatedAt || row.createdAt) ? ((row.updatedAt || row.createdAt) | date:'short') : 'Fecha no registrada' }}</span>
+                </div>
+              } @empty { @if (!historyLoading() && !historyError()) { <p class="muted">Sin redenciones registradas.</p> } }
+              @if (selected.cursor) { <button type="button" class="btn" [disabled]="historyLoading()" (click)="openHistory(coupon.code, selected.cursor)">Más redenciones</button> }
+            </section>
+          }
+        }
+      </article>
+    } @empty {
+      @if (!loading() && !listError()) { <p class="muted">No hay cupones para los filtros seleccionados.</p> }
+    }
+    @if (cursor(); as next) {
+      <button type="button" class="btn" [disabled]="loading()" (click)="load(next)">Más cupones</button>
+    }
+  </section>
+</main>

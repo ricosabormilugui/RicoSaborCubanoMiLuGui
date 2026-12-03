@@ -186,29 +186,25 @@ async function fakeTransactionalState(initialState, operation) {
   }
 }
 
-test("cupón caso 10: pedido, consumo y stock se ejecutan en la misma unidad", async () => {
-  const outcome = await fakeTransactionalState({ couponUses: 0, stock: 2, orders: [] }, async (state) => {
+test("caso 10: cliente, pedido y stock se ejecutan en la misma unidad", async () => {
+  const outcome = await fakeTransactionalState({ stock: 2, orders: [] }, async (state) => {
     const order = { orderId: "MLG-1", items: [{ baseProductId: PRODUCT_A, quantity: 1 }] };
     return commitOrderUnitOfWork(order, {
       session: "tx",
-      coupon: { valid: true, code: "PRIMER10", percent: 10 },
       customerUpserter: async (_order, options) => { assert.equal(options.session, "tx"); return { _id: PRODUCT_B }; },
-      couponConsumer: async (_customerId, _coupon, options) => { assert.equal(options.session, "tx"); state.couponUses += 1; return {}; },
       stockAdjuster: async (_items, options) => { assert.equal(options.session, "tx"); state.stock -= 1; },
       orderSaver: async (saved, options) => { assert.equal(options.session, "tx"); state.orders.push(saved.orderId); }
     });
   });
-  assert.deepEqual(outcome.state, { couponUses: 1, stock: 1, orders: ["MLG-1"] });
+  assert.deepEqual(outcome.state, { stock: 1, orders: ["MLG-1"] });
 });
 
 test("cupón caso 11: un fallo posterior aborta todos los cambios de la unidad", async () => {
-  const initial = { couponUses: 0, stock: 1, orders: [] };
+  const initial = { stock: 1, orders: [] };
   const outcome = await fakeTransactionalState(initial, async (state) => {
     await commitOrderUnitOfWork({ orderId: "MLG-1", items: [] }, {
       session: "tx",
-      coupon: { valid: true, code: "PRIMER10", percent: 10 },
       customerUpserter: async () => ({ _id: PRODUCT_B }),
-      couponConsumer: async () => { state.couponUses += 1; return {}; },
       stockAdjuster: async () => { state.stock -= 1; throw new Error("stock failure"); },
       orderSaver: async (saved) => { state.orders.push(saved.orderId); }
     });
@@ -232,7 +228,10 @@ test("email caso 13: tras crear pedido se registra envío correcto", async () =>
   const events = [];
   const result = await notifyPersistedOrder({ orderId: "MLG-1" }, {
     requestId: "request-email-ok",
-    emailSender: async () => { events.push("email"); },
+    emailSender: async () => {
+      events.push("email");
+      return [{ role: "customer", state: "accepted", sent: true, warning: null }];
+    },
     notificationAppender: async () => { events.push("audit"); }
   });
   assert.deepEqual(events, ["email", "audit"]);

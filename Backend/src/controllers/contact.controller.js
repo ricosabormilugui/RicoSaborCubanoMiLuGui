@@ -1,3 +1,4 @@
+import { emailDeliveryService } from "../services/email-delivery.service.js";
 import {
   appendContactNotifications,
   createContact,
@@ -31,17 +32,25 @@ function normalizeNotificationShape(lastNotifications) {
   return {
     email: {
       sent: Boolean(lastNotifications?.email?.sent),
-      warning: lastNotifications?.email?.warning ?? null
+      warning: lastNotifications?.email?.warning ?? null,
+      ...(lastNotifications?.email?.state ? { state: lastNotifications.email.state } : {})
     }
   };
 }
 
-function duplicatedResponse(contact) {
+async function duplicatedResponse(contact) {
+  let notifications = normalizeNotificationShape(contact.lastNotifications);
+  try {
+    const [email] = await emailDeliveryService.findResults("contact.received", contact._id);
+    if (email) notifications = { email };
+  } catch {
+    // Preserve the saved response when the email ledger is unavailable.
+  }
   return {
     ok: true,
     duplicated: true,
     contactId: String(contact._id),
-    notifications: normalizeNotificationShape(contact.lastNotifications)
+    notifications
   };
 }
 
@@ -60,7 +69,7 @@ export async function sendContact(req, res) {
 
     const duplicatedByRequest = await findContactByRequestId(normalizedRequestId);
     if (duplicatedByRequest) {
-      return res.status(200).json(duplicatedResponse(duplicatedByRequest));
+      return res.status(200).json(await duplicatedResponse(duplicatedByRequest));
     }
 
     const normalized = normalizePayload({ name, phone, email, message });
@@ -72,7 +81,7 @@ export async function sendContact(req, res) {
       });
 
       if (duplicatedByContent) {
-        return res.status(200).json(duplicatedResponse(duplicatedByContent));
+        return res.status(200).json(await duplicatedResponse(duplicatedByContent));
       }
     }
 
@@ -100,7 +109,7 @@ export async function sendContact(req, res) {
       if (error?.code === 11000) {
         const existing = await findContactByRequestId(normalizedRequestId);
         if (existing) {
-          return res.status(200).json(duplicatedResponse(existing));
+          return res.status(200).json(await duplicatedResponse(existing));
         }
       }
       throw error;
@@ -108,7 +117,7 @@ export async function sendContact(req, res) {
 
     await upsertCustomerFromContact(contact);
 
-    const { notifications, notificationsAudit } = await notifyContact(normalized);
+    const { notifications, notificationsAudit } = await notifyContact(contact);
 
     await appendContactNotifications(String(contact._id), notificationsAudit);
     await updateContactLastNotifications(String(contact._id), notifications);

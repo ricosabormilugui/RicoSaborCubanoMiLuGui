@@ -30,6 +30,7 @@ import { optimizedImageUrl, responsiveImageSrcset } from '../../core/utils/respo
 import { evaluateLiveAddToCart, maxAddableQuantity, stockHintForProduct, tracksInventory, UNLIMITED_CART_QUANTITY } from '../../core/utils/cart-stock';
 import {
   buildCartCustomizationSelections,
+  getExtraFillingGroup,
   calculateCustomizationExtra,
   calculateFinalUnitPrice,
   flattenCustomizationSelections,
@@ -239,7 +240,12 @@ export class ProductDetailPageComponent {
   averageRating(product: Product): number { const reviews = this.productReviews(product); return reviews.length ? reviews.reduce((sum, review) => sum + Number(review.rating ?? 0), 0) / reviews.length : 0; }
   stars(rating: number): string { const value = Math.max(0, Math.min(5, Math.round(Number(rating ?? 0)))); return '★★★★★'.slice(0, value) + '☆☆☆☆☆'.slice(value); }
   isCustomCake(product: Product): boolean { return isProductCustomizable(product); }
-  customizationGroups(product: Product): ProductCustomizationGroup[] { return getCustomizationGroups(product); }
+  customizationGroups(product: Product): ProductCustomizationGroup[] {
+    const groups = getCustomizationGroups(product);
+    const extra = getExtraFillingGroup(product, this.selectedCustomization().sizes?.[0]?.id);
+    if (extra) groups.push(extra);
+    return groups;
+  }
   selectCustomization(group: ProductCustomizationGroup, option: ProductCustomizationOption): void {
     const state = this.selectedCustomization();
     const current = state[group.key] ?? [];
@@ -247,7 +253,14 @@ export class ProductDetailPageComponent {
     const next = group.selectionType === 'multiple'
       ? (isSelected ? current.filter((item) => this.optionId(item) !== this.optionId(option)) : [...current, option])
       : (isSelected && !group.required ? [] : [option]);
-    this.selectedCustomization.set({ ...state, [group.key]: next });
+    const updated = { ...state, [group.key]: next };
+    const product = this.product();
+    if (group.key === 'sizes' && product && state.extraFilling?.length) {
+      const currentExtraId = state.extraFilling[0].id;
+      const extra = getExtraFillingGroup(product, next[0]?.id)?.options.find((item) => item.id === currentExtraId);
+      updated.extraFilling = extra ? [extra] : [];
+    }
+    this.selectedCustomization.set(updated);
     this.customizationError.set('');
   }
   isOptionSelected(key: ProductCustomizationGroupKey, option: ProductCustomizationOption): boolean { return (this.selectedCustomization()[key] ?? []).some((item) => this.optionId(item) === this.optionId(option)); }
@@ -356,6 +369,18 @@ export class ProductDetailPageComponent {
   async addToCartWithFreshStock(product: Product, amount = this.quantity(), event?: Event): Promise<boolean> {
     const live = await this.catalog.refreshTrackedProduct(product);
     if (this.product()?.id === live.id) this.product.set(live);
+    const state = this.selectedCustomization();
+    const previousExtra = state.extraFilling?.[0];
+    if (previousExtra && this.product()?.id === live.id) {
+      const currentExtra = getExtraFillingGroup(live, state.sizes?.[0]?.id)?.options.find((option) => option.id === previousExtra.id);
+      if (!currentExtra || currentExtra.name !== previousExtra.name || getPriceModifier(currentExtra) !== getPriceModifier(previousExtra)) {
+        this.selectedCustomization.set({ ...state, extraFilling: currentExtra ? [currentExtra] : [] });
+        this.customizationError.set(currentExtra
+          ? 'El suplemento ha cambiado. Revisa el precio y vuelve a añadir la tarta.'
+          : 'El relleno extra ya no está disponible. Revisa la personalización antes de añadir la tarta.');
+        return false;
+      }
+    }
     const added = this.addToCart(live, amount);
     if (added && this.product()?.id === live.id) this.playAddToCartAnimation(event);
     return added;

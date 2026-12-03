@@ -1,0 +1,75 @@
+<div class="recovery">
+  <button type="button" class="btn" [attr.aria-expanded]="opened()" (click)="toggle()">{{ order().status === 'cancelado' ? 'Recuperar pedido' : 'Historial de recuperación' }}</button>
+  @if (opened()) {
+    <section class="recovery-panel" aria-label="Recuperación administrativa">
+      @if (loading()) { <p role="status">Comprobando disponibilidad…</p> }
+      @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+      @if (success()) { <p role="status">{{ success() }}</p> }
+      @if (preview(); as plan) {
+        @if (plan.eligible) {
+          <p><strong>Motivo:</strong> pago expirado @if (plan.evidence === 'historical') { · Evidencia histórica concordante }</p>
+          <p><strong>Importe original:</strong> {{ order().total | currency:'EUR' }} · Descuento {{ discount() | currency:'EUR' }}</p>
+          <p><strong>Entrega original:</strong> {{ ((plan.delivery?.date || order().deliveryDate) | date:'dd/MM/yyyy') || 'Sin fecha' }} · {{ plan.delivery?.slot || order().deliverySlot }} · {{ plan.delivery?.type === 'pickup' ? 'Recogida' : 'Domicilio' }}</p>
+          <form (ngSubmit)="submit()">
+            <fieldset [disabled]="saving() || loading()">
+              <label>Operación
+                <select name="mode" [ngModel]="mode()" (ngModelChange)="mode.set($event)">
+                  <option value="paid">Con pago verificado</option>
+                  <option value="pending" [disabled]="!plan.pendingAllowed">Pendiente de pago</option>
+                  <option value="incident">Registrar incidencia de pago</option>
+                </select>
+              </label>
+              @if (blocks().length) {
+                <ul class="err">@for (block of blocks(); track $index) { <li>{{ block }}</li> }</ul>
+              } @else if (mode() === 'pending') { <p>Inventario y franja disponibles según las reglas actuales.</p> }
+              @if (mode() === 'pending' && plan.pendingDeadline) {
+                <p>Plazo estimado: {{ plan.pendingDeadline | date:'dd/MM/yyyy HH:mm' }}. Se fijará al recuperar.</p>
+              }
+              @if (mode() === 'incident') {
+                <p>La incidencia conserva el pedido cancelado y su entrega original.</p>
+              }
+              @if (plan.coupon?.restriction && mode() === 'paid') {
+                <p>{{ plan.coupon?.restriction }}</p>
+                <label class="recovery-check">
+                  <input type="checkbox" name="exception" [ngModel]="allowCouponException()" (ngModelChange)="allowCouponException.set($event)" />
+                  Conservar el descuento mediante una excepción auditada
+                </label>
+              }
+              @if (mode() !== 'pending') {
+                <label>Referencia del pago
+                  <input name="paymentReference" [(ngModel)]="reference" maxlength="100" autocomplete="off" />
+                </label>
+                <label class="recovery-check">
+                  <input type="checkbox" name="paymentVerified" [(ngModel)]="verified" /> He verificado el pago original
+                </label>
+              }
+              @if (mode() === 'paid') {
+                <label class="recovery-check">
+                  <input type="checkbox" name="alreadyDelivered" [(ngModel)]="alreadyDelivered" /> El pedido ya fue entregado
+                </label>
+              }
+              <label>Motivo administrativo
+                <textarea name="reason" [(ngModel)]="reason" rows="2" minlength="5" maxlength="500" required></textarea>
+              </label>
+              <button type="submit" class="btn btn-primary" [disabled]="saving() || loading() || (mode() !== 'incident' && !!blocks().length)">
+                {{ saving() ? 'Guardando…' : mode() === 'incident' ? 'Registrar incidencia' : 'Recuperar' }}
+              </button>
+            </fieldset>
+          </form>
+        } @else if (order().status === 'cancelado') { <p>{{ plan.reason }}</p> }
+        @if (plan.recent?.length) {
+            <details>
+              <summary>Actuaciones registradas</summary>
+              <ul>
+                @for (event of plan.recent; track $index) {
+                  <li>{{ event.at | date:'short' }} · {{ event.actor }} · {{ event.reason }} @if (event.reference) { · Ref. {{ event.reference }} } @if (event.inventory?.discrepancy) { · Inventario pendiente de revisar: {{ event.inventory?.discrepancy }} } @if (event.deliveryState === 'review' || event.deliveryState === 'sending') { · Revisar comunicaciones }</li>
+                }
+              </ul>
+            </details>
+          }
+      } @else if (!loading()) {
+        <button type="button" class="btn" (click)="refresh()">Volver a consultar</button>
+      }
+    </section>
+  }
+</div>

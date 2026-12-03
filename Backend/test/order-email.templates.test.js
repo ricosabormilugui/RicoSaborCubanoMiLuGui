@@ -527,3 +527,13 @@ function emailWithoutFooter(html) {
   const idx = html.indexOf("¿Necesitas ayuda?");
   return idx === -1 ? html : html.slice(0, idx);
 }
+
+test("el correo de un cupón general usa el snapshot en lugar de los campos heredados", () => {
+  const email = buildCustomerOrderEmail(sampleOrder({
+    subtotal: 80, discountAmount: 8, discountPercent: 99, couponCode: "ANTERIOR", total: 82,
+    couponSnapshot: { code: "FIJO3", type: "fixed", value: 300, eligibleCents: 4000, discountCents: 300 }
+  }), { env: PAYMENT_ENV });
+  assert.match(email.text, /Base elegible del cupón: 40/);
+  assert.match(email.text, /Descuento FIJO3: -3/);
+  assert.doesNotMatch(email.text, /99%|ANTERIOR/);
+});

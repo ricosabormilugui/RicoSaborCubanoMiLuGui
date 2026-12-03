@@ -12,7 +12,7 @@ import {
   tracksInventory,
   UNLIMITED_CART_QUANTITY
 } from '../utils/cart-stock';
-import { buildCustomizationOptionId, calculateFinalUnitPrice, getCustomizationGroupKeyByLabel, getPriceModifier, roundMoney } from '../utils/customization-pricing';
+import { buildCustomizationOptionId, calculateFinalUnitPrice, getCustomizationGroupKeyByLabel, getCustomizationGroups, getExtraFillingGroup, getPriceModifier, roundMoney } from '../utils/customization-pricing';
 import { productPreparationNoticeHours } from '../utils/order-preparation';
 
 const CART_SCHEMA_VERSION = 4;
@@ -54,8 +54,10 @@ export class CartService implements OnDestroy {
     const unitPrice = calculateFinalUnitPrice(basePrice, customization);
     if (existing) {
       const next = { ...existing, ...inventory, basePrice, unitPrice, customization: customization.length ? customization : undefined, requiresAdvancePayment: isProductCustomizable(product), preparationNoticeHours: productPreparationNoticeHours(product, customization), minimumQuantity, unitLabel: String(product.unitLabel ?? '').trim() || undefined };
-      const capped = this.clampQuantity(existing.quantity + addedQuantity, next, this.state());
-      this.setItems(this.state().map((item) => (item.productId === productId ? { ...next, quantity: Math.max(minimumQuantity, capped) } : item)));
+      const review = this.reviewExtraFilling(existing, product);
+      const updated = review ? { ...existing, ...inventory, extraFillingReview: review } : { ...next, extraFillingReview: undefined };
+      const capped = this.clampQuantity(existing.quantity + addedQuantity, updated, this.state());
+      this.setItems(this.state().map((item) => (item.productId === productId ? { ...updated, quantity: Math.max(minimumQuantity, capped) } : item)));
       return;
     }
 
@@ -155,9 +157,49 @@ export class CartService implements OnDestroy {
         requiresAdvancePayment: isProductCustomizable(product),
         preparationNoticeHours: productPreparationNoticeHours(product, item.customization),
         name: String(product.name ?? item.name),
+        extraFillingReview: this.reviewExtraFilling(item, product),
         unavailable
       };
     }));
+  }
+
+  private reviewExtraFilling(item: CartItem, product: Product): CartItem['extraFillingReview'] {
+    const selections = item.customization ?? [];
+    const previous = selections.find((selection) => selection.groupKey === 'extraFilling');
+    if (!previous) return undefined;
+    const size = selections.find((selection) => selection.groupKey === 'sizes');
+    const extra = getExtraFillingGroup(product, size?.optionId);
+    const option = extra?.options.find((entry) => entry.id === previous.optionId);
+    const groups = getCustomizationGroups(product);
+    const customization = selections.flatMap((selection) => {
+      if (selection === previous) {
+        return option && extra ? [{ ...selection, value: option.name, label: extra.label, priceModifier: getPriceModifier(option) }] : [];
+      }
+      const current = groups.find((group) => group.key === selection.groupKey)?.options.find((entry) => entry.id === selection.optionId);
+      return [current ? { ...selection, value: current.name, priceModifier: getPriceModifier(current) } : selection];
+    });
+    const basePrice = roundMoney(product.price);
+    const unitPrice = calculateFinalUnitPrice(basePrice, customization);
+    return !option || getPriceModifier(option) !== getPriceModifier(previous) || unitPrice !== item.unitPrice
+      ? { customization, basePrice, unitPrice, removed: !option } : undefined;
+  }
+
+  acceptExtraFillingReview(productId: string): boolean {
+    const items = this.state();
+    const item = items.find((entry) => entry.productId === productId);
+    const review = item?.extraFillingReview;
+    if (!item || !review) return false;
+    const { customization, basePrice, unitPrice } = review;
+    const configurationId = buildConfigurationId(customization);
+    const baseId = cartBaseId(item);
+    const nextId = configurationId ? baseId + '::' + configurationId : baseId;
+    const duplicate = items.find((entry) => entry !== item && entry.productId === nextId);
+    const quantity = item.quantity + (duplicate?.quantity ?? 0);
+    if (quantity > UNLIMITED_CART_QUANTITY) return false;
+    const next: CartItem = { ...item, productId: nextId, configurationId: configurationId || undefined,
+      customization, basePrice, unitPrice, quantity, extraFillingReview: undefined };
+    this.setItems(items.filter((entry) => entry !== duplicate).map((entry) => entry === item ? next : entry));
+    return true;
   }
 
   applyRemoteStock(productId: string, available: number): void {
@@ -380,7 +422,7 @@ export class CartService implements OnDestroy {
   private serializeCart(items: CartItem[]): string {
     return JSON.stringify({
       version: CART_SCHEMA_VERSION,
-      items
+      items: items.map(({ extraFillingReview, ...stored }) => stored)
     } satisfies StoredCartState);
   }
 }

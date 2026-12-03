@@ -206,3 +206,53 @@ test('la ficha informa Decoración opcional y 72 horas sin bloquear por ausencia
   assert.match(template, /Puedes solicitar tu tarta sin decoración adicional/);
   assert.match(template, /necesitaremos 72 horas de antelación/);
 });
+
+test('F03 conserva el extra al cambiar tamaño y exige confirmar un precio distinto en un carrito guardado', () => {
+  const product = cakeProduct();
+  const groups = getCustomizationGroups(product);
+  const sizes = groups.find((group) => group.key === 'sizes');
+  const fillings = groups.find((group) => group.key === 'fillings');
+  const [small, medium] = sizes.options;
+  const [primary, alternate] = fillings.options;
+  product.customizationOptions = {
+    ...product.customizationOptions,
+    sizes: sizes.options,
+    fillings: fillings.options,
+    extraFilling: { fillingIds: [primary.id, alternate.id], pricesBySize: { [small.id]: 235, [medium.id]: 410 } }
+  };
+  const cart = guestCart();
+  cart.clear();
+  const page = pageFor(product, cart);
+  const extra = () => page.customizationGroups(product).find((group) => group.key === 'extraFilling');
+  assert.equal(extra(), undefined);
+  for (const group of groups.filter((group) => group.required)) page.selectCustomization(group, group.options[0]);
+  page.selectCustomization(extra(), extra().options[0]);
+  assert.equal(page.selectedCustomization().extraFilling[0].id, primary.id);
+  page.selectCustomization(extra(), extra().options[1]);
+  page.selectCustomization(sizes, medium);
+  assert.equal(page.selectedCustomization().extraFilling[0].id, alternate.id);
+  assert.equal(page.selectedCustomization().extraFilling[0].priceModifier, 4.1);
+  assert.equal(page.addToCart(product, 2), true);
+
+  const restored = guestCart();
+  const original = restored.items()[0];
+  const repriced = { ...product, customizationOptions: {
+    ...product.customizationOptions,
+    extraFilling: { ...product.customizationOptions.extraFilling, pricesBySize: { [small.id]: 235, [medium.id]: 520 } }
+  } };
+  restored.syncInventory([repriced], { pruneMissing: true });
+  assert.equal(restored.items()[0].unitPrice, original.unitPrice);
+  assert.equal(restored.items()[0].extraFillingReview.unitPrice, Math.round((original.unitPrice + 1.1) * 100) / 100);
+  assert.equal(restored.acceptExtraFillingReview(original.productId), true);
+  assert.equal(restored.items()[0].productId, original.productId);
+  assert.equal(restored.items()[0].quantity, 2);
+
+  const disabled = { ...product, customizationOptions: { ...product.customizationOptions, extraFilling: undefined } };
+  restored.syncInventory([disabled], { pruneMissing: true });
+  assert.equal(restored.items()[0].extraFillingReview.removed, true);
+  const acceptedId = restored.items()[0].productId;
+  assert.equal(restored.acceptExtraFillingReview(acceptedId), true);
+  assert.notEqual(restored.items()[0].productId, acceptedId);
+  assert.ok(restored.items()[0].customization.every((option) => option.groupKey !== 'extraFilling'));
+  restored.clear();
+});

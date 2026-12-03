@@ -1,11 +1,14 @@
+import { hasLegacyCoupon } from "../config/coupons.config.js";
 import { restoreOrderStockAdjustments } from "../repositories/products.repository.js";
 import { releaseFirstOrderCouponIfOwnedByOrder, revertCustomerOrderCounters } from "../repositories/customers.repository.js";
+import { changeRedemption, lockCouponLifecycle } from "../repositories/coupons.repository.js";
+import { couponEngineEnabled, rememberPaidOrder, revokeOrderRewards } from "./coupons.service.js";
 import { logger } from "../lib/logger.js";
 
 export const VOID_ORDER_STATUSES = ["cancelado", "anulado"];
 
-function paymentStatusOf(order) {
-  return order?.payment?.status ?? order?.paymentStatus ?? "pending";
+export function wasOrderPaid(order) {
+  return Boolean(order?.paymentConfirmedAt || order?.payment?.confirmedAt || order?.payment?.status === "paid" || order?.paymentStatus === "paid");
 }
 
 export async function voidOrderAndReleaseInventory(orderId, {
@@ -27,6 +30,8 @@ export async function voidOrderAndReleaseInventory(orderId, {
   const nowIso = now.toISOString();
 
   return runTransaction(async (session) => {
+    const managedCoupons = couponEngineEnabled();
+    if (managedCoupons) await lockCouponLifecycle(session);
     const previous = await collection.findOneAndUpdate(
       {
         orderId,
@@ -62,14 +67,27 @@ export async function voidOrderAndReleaseInventory(orderId, {
 
     if (!previous) return null;
 
-    await stockRestorer(previous.items ?? [], { session });
+    const inventoryReleaseItems = previous.lastRecovery?.inventoryReserved === false
+      ? [] : await stockRestorer(previous.items ?? [], { session });
+    if (reason === "payment_expired" && Array.isArray(inventoryReleaseItems)) {
+      await collection.updateOne({ orderId, inventoryReleasedAt: nowIso }, { $set: { inventoryReleaseItems } }, { session });
+    }
 
-    if (paymentStatusOf(previous) !== "paid") {
-      await couponReleaser(previous.customerId, previous.orderId, { session });
+    const wasPaid = managedCoupons || previous.couponSnapshot || previous.lastRecovery
+      ? wasOrderPaid(previous)
+      : (previous.payment?.status ?? previous.paymentStatus) === "paid";
+    if (!wasPaid) {
+      if (managedCoupons || previous.couponSnapshot || previous.lastRecovery?.couponRedemption || hasLegacyCoupon(previous)) await changeRedemption(previous.orderId, "released", session);
+      if (!previous.couponSnapshot) await couponReleaser(previous.customerId, previous.orderId, { session });
       await customerCounterReverter(previous.customerId, previous.orderId, {
         session,
         total: previous.total
       });
+    }
+
+    if (wasPaid && managedCoupons) {
+      await rememberPaidOrder(previous, session);
+      await revokeOrderRewards(previous.orderId, nowIso, session);
     }
 
     logger.info("order.stock.released", {

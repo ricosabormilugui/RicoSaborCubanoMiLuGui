@@ -1,5 +1,11 @@
 import { subscribeCustomerToNewsletter } from "../repositories/customers.repository.js";
 
+import { couponCapabilities } from "../config/coupons.config.js";
+
+export function newsletterOffer(_req, res) {
+  res.set("Cache-Control", "no-store").json({ ...couponCapabilities(), legacyCoupon: false });
+}
+
 function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email ?? "").trim());
 }
@@ -24,8 +30,7 @@ export async function subscribeNewsletter(req, res) {
 
     return res.status(200).json({
       ok: true,
-      duplicated: Boolean(result?.duplicated),
-      discount: result?.discount ?? { code: "PRIMER10", percent: 10, status: "available" }
+      duplicated: Boolean(result?.duplicated)
     });
   } catch (error) {
     if (error?.code === 11000) {

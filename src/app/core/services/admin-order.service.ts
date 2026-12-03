@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { resolveApiBaseUrl } from '../config/api.config';
-import { AdminOrder, AdminOrderStatus } from '../models/admin-order.model';
+import { AdminOrder, AdminOrderStatus, OrderRecoveryInput, OrderRecoveryPreview, OrderRecoveryResult } from '../models/admin-order.model';
+import { requestJson } from '../utils/api-client';
 import { AdminAuthService } from './admin-auth.service';
 
 export interface NotificationChannelResult {
@@ -58,6 +59,20 @@ export class AdminOrderService {
 
     const data = (await response.json()) as { orders?: AdminOrder[] };
     return data.orders ?? [];
+  }
+
+  previewRecovery(orderId: string): Promise<OrderRecoveryPreview> {
+    return requestJson<OrderRecoveryPreview>(`${this.apiBase}/admin/orders/${encodeURIComponent(orderId)}/recovery`, {
+      cache: 'no-store', headers: { Authorization: 'Bearer ' + this.auth.token() }
+    }, 'No fue posible consultar la recuperación.');
+  }
+
+  recover(orderId: string, input: OrderRecoveryInput, key: string): Promise<OrderRecoveryResult> {
+    return requestJson<OrderRecoveryResult>(`${this.apiBase}/admin/orders/${encodeURIComponent(orderId)}/recovery`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.auth.token(), 'Idempotency-Key': key },
+      body: JSON.stringify(input)
+    }, 'No fue posible completar la operación.', 20_000);
   }
 
   async updateStatus(

@@ -6,10 +6,10 @@
       <p>Encuentra tu favorito y añádelo al pedido en pocos pasos.</p>
 
       <div class="catalog-toolbar">
-        <label class="search-control">
+        <label class="search-control" data-clarity-mask="True">
           <span class="visually-hidden">Buscar productos por nombre</span>
           <app-icon name="search" [size]="19" />
-          <input [ngModel]="query()" (ngModelChange)="setQuery($event)" placeholder="Buscar por nombre..." aria-label="Buscar productos por nombre" />
+          <input [ngModel]="query()" (ngModelChange)="setQuery($event)" (keydown.enter)="reportSearch()" (blur)="reportSearch()" placeholder="Buscar por nombre..." aria-label="Buscar productos por nombre" />
         </label>
 
         <button
@@ -126,7 +126,7 @@
           *ngFor="let product of filteredProducts(); let index = index; trackBy: trackProduct"
           [product]="product"
           [addAction]="addAction(product)"
-          [priority]="index < 4" />
+          [priority]="index < 4" (click)="reportSearchSelection($event, product)" />
       </div>
     </section>
 

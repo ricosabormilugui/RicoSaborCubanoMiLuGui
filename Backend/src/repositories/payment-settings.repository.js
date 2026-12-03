@@ -10,9 +10,9 @@ async function getPaymentCollection() {
   return getCollection(getPaymentCollectionName());
 }
 
-export async function findPaymentSettingsDocument() {
+export async function findPaymentSettingsDocument({ session } = {}) {
   const collection = await getPaymentCollection();
-  return collection.findOne({ _id: PAYMENT_SETTINGS_ID });
+  return collection.findOne({ _id: PAYMENT_SETTINGS_ID }, { session });
 }
 
 export async function savePaymentSettingsDocument(settings, { updatedBy } = {}) {

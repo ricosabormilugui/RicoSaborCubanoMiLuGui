@@ -1,6 +1,7 @@
 import { BRAND_CONFIG } from "../config/brand.config.js";
 import { getSalesReplyTo } from "../config/contact.config.js";
-import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
+import { emailDeliveryService } from "./email-delivery.service.js";
+import { findPaymentSettingsDocument } from "../repositories/payment-settings.repository.js";
 import { getCanonicalPaymentSettings } from "./payment-settings.service.js";
 import {
   buildAdminOrderEmail,
@@ -9,14 +10,6 @@ import {
   buildPasswordResetEmail,
   escapeHtml
 } from "./order-email.templates.js";
-
-function getRequiredEnv(name) {
-  const value = process.env[name];
-  if (!value) {
-    throw new Error(`Missing environment variable: ${name}`);
-  }
-  return value;
-}
 
 export function applyStagingEmailSafety(payload, env = process.env) {
   if (String(env.APP_ENV ?? "").trim().toLowerCase() !== "staging") {
@@ -39,54 +32,39 @@ export function applyStagingEmailSafety(payload, env = process.env) {
   };
 }
 
-async function sendEmail(apiKey, payload) {
-  const safePayload = applyStagingEmailSafety(payload);
-  const response = await fetchWithTimeout("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(safePayload)
-  }, { timeoutMs: Number(process.env.RESEND_TIMEOUT_MS ?? process.env.EXTERNAL_HTTP_TIMEOUT_MS ?? 8_000) });
-
-  if (!response.ok) {
-    throw new Error(`Email provider rejected request (${response.status})`);
+async function dispatchEmail(event, recipient, message, { delivery = emailDeliveryService, env = process.env, skip, singleAttempt } = {}) {
+  const from = String(env.NOTIFY_EMAIL_FROM ?? "").trim();
+  const staging = env.APP_ENV?.trim().toLowerCase() === "staging";
+  const canRender = Boolean(recipient && from && env.RESEND_API_KEY?.trim() && (!staging || env.STAGING_EMAIL_TO?.trim()));
+  let payload;
+  if (!skip && canRender) {
+    try {
+      payload = applyStagingEmailSafety({ from, to: [recipient], ...await message() }, env);
+    } catch {
+      return delivery.deliver({ ...event, recipient, failure: "email-content-unavailable" });
+    }
   }
+  return delivery.deliver({ ...event, recipient, payload, skip, singleAttempt });
 }
 
-export async function sendOrderEmail(order) {
-  const apiKey = getRequiredEnv("RESEND_API_KEY");
-  const from = getRequiredEnv("NOTIFY_EMAIL_FROM");
-  const to = getRequiredEnv("NOTIFY_EMAIL_TO");
-  const customerEmail = order.customer?.email?.trim();
-  const paymentSettings = await getCanonicalPaymentSettings();
-  const admin = buildAdminOrderEmail(order, { paymentSettings });
-  const customer = buildCustomerOrderEmail(order, { paymentSettings });
+export async function sendOrderEmail(order, options = {}) {
+  const env = options.env ?? process.env;
+  const adminEmail = String(env.NOTIFY_EMAIL_TO ?? "").trim();
+  const customerEmail = String(order.customer?.email ?? "").trim();
+  let settings;
+  const paymentSettings = () => settings ??= (options.loadPaymentSettings ?? getCanonicalPaymentSettings)();
+  const event = { event: "order.created", entityId: order.orderId };
 
-  await sendEmail(apiKey, {
-    from,
-    to: [to],
-    reply_to: customerEmail || undefined,
-    subject: admin.subject,
-    html: admin.html,
-    text: admin.text
-  });
-
-  if (!customerEmail) {
-    return;
-  }
-
-  await sendEmail(apiKey, {
-    from,
-    to: [customerEmail],
-    // Emails al cliente son automáticos (footer no-reply). reply_to usa el buzón comercial
-    // de ventas, no el buzón operativo NOTIFY_EMAIL_TO.
-    reply_to: getSalesReplyTo(),
-    subject: customer.subject,
-    html: customer.html,
-    text: customer.text
-  });
+  return Promise.all([
+    dispatchEmail({ ...event, role: "admin" }, adminEmail, async () => ({
+      ...buildAdminOrderEmail(order, { paymentSettings: await paymentSettings() }),
+      reply_to: customerEmail || undefined
+    }), { ...options, skip: adminEmail ? undefined : "email-configuration" }),
+    dispatchEmail({ ...event, role: "customer" }, customerEmail, async () => ({
+      ...buildCustomerOrderEmail(order, { paymentSettings: await paymentSettings() }),
+      reply_to: getSalesReplyTo()
+    }), options)
+  ]);
 }
 
 function buildContactHtml({ name, phone, email, message }) {
@@ -112,73 +90,54 @@ function buildContactText({ name, phone, email, message }) {
 ${message}`;
 }
 
-export async function sendContactEmail({ subject, details } = {}) {
-  const apiKey = getRequiredEnv("RESEND_API_KEY");
-  const from = getRequiredEnv("NOTIFY_EMAIL_FROM");
-  const to = getRequiredEnv("NOTIFY_EMAIL_TO");
-
+export async function sendContactEmail({ subject, details, contactId } = {}, options = {}) {
+  const env = options.env ?? process.env;
+  const target = String(env.NOTIFY_EMAIL_TO ?? "").trim();
   const normalizedDetails = {
     name: String(details?.name ?? "No indicado"),
     phone: String(details?.phone ?? "").trim(),
     email: String(details?.email ?? "").trim(),
     message: String(details?.message ?? "")
   };
-
-  await sendEmail(apiKey, {
-    from,
-    to: [to],
+  return dispatchEmail({ event: "contact.received", entityId: contactId, role: "admin" }, target, () => ({
     subject: subject || "Nueva solicitud de contacto",
     text: buildContactText(normalizedDetails),
     html: buildContactHtml(normalizedDetails),
     reply_to: normalizedDetails.email || undefined
-  });
+  }), { ...options, skip: target ? undefined : "email-configuration" });
 }
 
-export async function sendDirectEmail({ to, subject, text, html, replyTo } = {}) {
-  const apiKey = getRequiredEnv("RESEND_API_KEY");
-  const from = getRequiredEnv("NOTIFY_EMAIL_FROM");
-  const target = String(to ?? "").trim();
-
-  if (!target) {
-    throw new Error("Missing recipient email");
-  }
-
-  await sendEmail(apiKey, {
-    from,
-    to: [target],
+export async function sendDirectEmail({ to, subject, text, html, replyTo, event, entityId, occurrence }, options = {}) {
+  return dispatchEmail({ event, entityId, occurrence, role: "customer" }, String(to ?? "").trim(), () => ({
     reply_to: replyTo || undefined,
     subject: subject || `Mensaje · ${BRAND_CONFIG.name}`,
     text: String(text ?? ""),
     html: html || undefined
-  });
+  }), options);
 }
 
-export async function sendPasswordResetEmail({ to, fullName, resetUrl, expiresInMinutes } = {}) {
-  const message = buildPasswordResetEmail({ fullName, resetUrl, expiresInMinutes });
-
-  await sendDirectEmail({
+export async function sendPasswordResetEmail({ to, fullName, resetUrl, expiresInMinutes, userId, tokenHash } = {}) {
+  const result = await sendDirectEmail({
     to,
-    subject: message.subject,
-    text: message.text,
-    html: message.html,
-    replyTo: getSalesReplyTo()
-  });
+    ...buildPasswordResetEmail({ fullName, resetUrl, expiresInMinutes }),
+    replyTo: getSalesReplyTo(),
+    event: "account.password_reset",
+    entityId: userId,
+    occurrence: tokenHash
+  }, { singleAttempt: true });
+  if (!result.sent) throw new Error(result.warning ?? "email-not-accepted");
+  return result;
 }
 
-export async function sendOrderStatusEmail(order, { status, statusNote } = {}) {
-  const customerEmail = String(order?.customer?.email ?? "").trim();
-  if (!customerEmail) return;
-
-  const apiKey = getRequiredEnv("RESEND_API_KEY");
-  const from = getRequiredEnv("NOTIFY_EMAIL_FROM");
-  const message = buildOrderStatusEmail(order, { status, statusNote });
-
-  await sendEmail(apiKey, {
-    from,
-    to: [customerEmail],
-    reply_to: getSalesReplyTo(),
-    subject: message.subject,
-    html: message.html,
-    text: message.text
-  });
+export async function sendOrderStatusEmail(order, { status, statusNote, recovery, event, occurrence } = {}, options = {}) {
+  return dispatchEmail({
+    event: event ?? "order.status", entityId: order.orderId,
+    occurrence: occurrence ?? order.statusHistory?.length ?? 0, role: "customer"
+  }, String(order?.customer?.email ?? "").trim(), async () => {
+    const paymentSettings = recovery && order.paymentExpiresAt ? await findPaymentSettingsDocument() : undefined;
+    return {
+      ...buildOrderStatusEmail(order, { status, statusNote, recovery }, { paymentSettings }),
+      reply_to: getSalesReplyTo()
+    };
+  }, options);
 }

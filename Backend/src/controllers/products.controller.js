@@ -11,7 +11,7 @@ import {
 } from "../repositories/products.repository.js";
 import { normalizeCategorySlug } from "../config/product-categories.config.js";
 import { normalizeFoodInformation } from "../config/allergens.config.js";
-import { normalizeProductCustomizationOptions } from "../services/product-customization.service.js";
+import { normalizeProductCustomizationOptions, validateExtraFilling } from "../services/product-customization.service.js";
 import { categoryExists } from "../repositories/categories.repository.js";
 
 
@@ -41,6 +41,7 @@ function buildPayload(body = {}, { partial = false } = {}) {
   if (!partial || body.name !== undefined) payload.name = String(body.name ?? "").trim();
   if (!partial || body.description !== undefined) payload.description = String(body.description ?? "").trim();
   if (!partial || body.price !== undefined) payload.price = Number(body.price);
+  if (body.onSale !== undefined) payload.onSale = body.onSale;
   if (!partial || body.category !== undefined) payload.category = normalizeCategorySlug(body.category);
   if (!partial || body.imageUrl !== undefined) payload.imageUrl = String(body.imageUrl ?? "").trim();
   if (!partial || body.images !== undefined) payload.images = normalizeImages(body.images, payload.imageUrl);
@@ -51,7 +52,10 @@ function buildPayload(body = {}, { partial = false } = {}) {
     payload.foodInformationError = foodInformation.error ?? (foodInformation.unknown.length ? "allergen ids are invalid" : null);
   }
   if (!partial || body.reviews !== undefined) payload.reviews = normalizeReviews(body.reviews);
-  if (!partial || body.customizationOptions !== undefined) payload.customizationOptions = normalizeProductCustomizationOptions(body.customizationOptions);
+  if (!partial || body.customizationOptions !== undefined) {
+    payload.customizationOptions = normalizeProductCustomizationOptions(body.customizationOptions);
+    if (body.customizationOptions?.extraFilling != null) payload.customizationOptions.extraFilling = body.customizationOptions.extraFilling;
+  }
   if (!partial || body.published !== undefined) payload.published = Boolean(body.published);
   if (!partial || body.trackStock !== undefined) payload.trackStock = Boolean(body.trackStock);
   if (!partial || body.stock !== undefined) payload.stock = Number(body.stock ?? 0);
@@ -65,6 +69,7 @@ function buildPayload(body = {}, { partial = false } = {}) {
 }
 
 function validateProduct(payload, { partial = false } = {}) {
+  if (payload.onSale !== undefined && typeof payload.onSale !== "boolean") return "onSale must be boolean";
   if ((!partial || payload.name !== undefined) && (!payload.name || payload.name.length < 2)) {
     return "name is required";
   }
@@ -163,6 +168,9 @@ export async function createProductForAdmin(req, res) {
       return res.status(400).json({ error: "La categoría seleccionada no existe." });
     }
 
+    const extraError = validateExtraFilling(payload);
+    if (extraError) return res.status(400).json({ error: extraError });
+
     const product = await createProduct(persistableProductPayload(payload));
     return res.status(201).json({ product });
   } catch (error) {
@@ -177,6 +185,16 @@ export async function updateProductForAdmin(req, res) {
     if (validationError) return res.status(400).json({ error: validationError });
     if (payload.category !== undefined && !(await categoryExists(payload.category))) {
       return res.status(400).json({ error: "La categoría seleccionada no existe." });
+    }
+
+    if (payload.category !== undefined || payload.customizationOptions !== undefined) {
+      const current = payload.category !== undefined && payload.customizationOptions !== undefined ? null : await findProductById(req.params.id);
+      if (current || (payload.category !== undefined && payload.customizationOptions !== undefined)) {
+        const extraError = validateExtraFilling({ ...current, ...payload, customizationOptions: payload.customizationOptions ?? {
+          ...normalizeProductCustomizationOptions(current?.customizationOptions), extraFilling: current?.customizationOptions?.extraFilling
+        } });
+        if (extraError) return res.status(400).json({ error: extraError });
+      }
     }
 
     const product = await updateProduct(req.params.id, persistableProductPayload(payload));

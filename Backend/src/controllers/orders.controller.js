@@ -1,3 +1,5 @@
+import { emailDeliveryService, emailResult } from "../services/email-delivery.service.js";
+import { LEGACY_COUPON_CODE } from "../config/coupons.config.js";
 import { randomUUID } from "crypto";
 import { prepareNotifications } from "../repositories/notifications.repository.js";
 import { sendOrderEmail } from "../services/email.service.js";
@@ -5,18 +7,16 @@ import { getCanonicalPaymentSettings, getEnabledPaymentMethods } from "../servic
 import {
   appendOrderNotifications,
   deleteOrderById,
-  findCouponRedemption,
   findOrderById,
   findOrderByIdempotencyKey,
-  findPreviousValidOrderForCustomer,
   listOrders,
   listOrdersForCustomer,
+  PaymentNotConfirmableError,
   saveOrder,
   updateOrderPayment,
   updateOrderStatus
 } from "../repositories/orders.repository.js";
 import { findProductById, OrderStockError } from "../repositories/products.repository.js";
-import { findCustomerForCoupon } from "../repositories/customers.repository.js";
 import { DELIVERY_RULES, normalizePostalCode } from "../config/shipping.config.js";
 import { calculateShippingQuote } from "../services/shipping.service.js";
 import { RoutingProviderError } from "../services/openrouteservice.provider.js";
@@ -34,22 +34,18 @@ import {
   safeIdempotencyReference,
   validateIdempotencyKey
 } from "../services/order-idempotency.service.js";
-import { commitOrderUnitOfWork, CouponConsumptionError } from "../services/order-unit-of-work.service.js";
+import { commitOrderUnitOfWork } from "../services/order-unit-of-work.service.js";
 import {
   isPaymentReservationExpired,
   paymentExpiresAtForOrder
 } from "../services/order-payment-reservation.service.js";
 import { VOID_ORDER_STATUSES } from "../services/order-inventory.service.js";
 
+import { lockCouponLifecycle } from "../repositories/coupons.repository.js";
+import { CouponError, couponEngineEnabled, quoteManagedCoupon, reserveManagedCoupon, resolveCouponIdentity, rememberPaidOrder } from "../services/coupons.service.js";
+
 const allowedStatuses = new Set(["nuevo", "confirmado", "preparando", "listo", "enviado", "entregado", "cancelado", "anulado"]);
 const notifyStatuses = new Set(["confirmado", "preparando", "listo", "enviado"]);
-
-const FIRST_ORDER_COUPON = {
-  code: "PRIMER10",
-  percent: 10,
-  discountType: "percent",
-  appliesTo: "items_subtotal"
-};
 
 function normalizeCouponCode(value) {
   const code = String(value ?? "").trim().toUpperCase().replace(/\s+/g, "");
@@ -62,77 +58,6 @@ function getRequestedCouponCode(payload) {
       ?? payload?.coupon?.code
       ?? payload?.promotions?.firstOrderDiscount?.code
   );
-}
-
-function calculateFirstOrderDiscount(subtotal) {
-  return Number(((Number(subtotal ?? 0) * FIRST_ORDER_COUPON.percent) / 100).toFixed(2));
-}
-
-function customerHasPreviousValidOrder(customer) {
-  const orderCount = Number(customer?.orderCount ?? 0);
-  const orderIds = Array.isArray(customer?.orderIds) ? customer.orderIds.filter(Boolean) : [];
-  return orderCount > 0 || orderIds.length > 0;
-}
-
-function customerCouponAlreadyUsed(customer) {
-  return (
-    customer?.firstOrderDiscount?.status === "used"
-    || Boolean(customer?.firstOrderDiscount?.usedAt)
-    || customer?.firstOrderCoupon?.status === "used"
-    || Boolean(customer?.firstOrderCoupon?.usedAt)
-  );
-}
-
-async function validateFirstOrderCoupon({ code, email, phone, customerId }, { session } = {}) {
-  if (!code) {
-    return { requested: false, valid: false, reason: null, discountAmount: 0 };
-  }
-
-  if (code !== FIRST_ORDER_COUPON.code) {
-    return { requested: true, valid: false, reason: "coupon-not-found", discountAmount: 0 };
-  }
-
-  if (!email && !phone && !customerId) {
-    return { requested: true, valid: false, reason: "coupon-requires-customer", discountAmount: 0 };
-  }
-
-  const existingCustomer = await findCustomerForCoupon({ email, phone, customerId }, { session });
-  if (customerCouponAlreadyUsed(existingCustomer)) {
-    return { requested: true, valid: false, reason: "coupon-already-used", customer: existingCustomer, discountAmount: 0 };
-  }
-
-  if (customerHasPreviousValidOrder(existingCustomer)) {
-    return { requested: true, valid: false, reason: "coupon-first-order-only", customer: existingCustomer, discountAmount: 0 };
-  }
-
-  const previousOrder = await findPreviousValidOrderForCustomer(
-    { email, phone, customerId: customerId ?? existingCustomer?._id },
-    { session }
-  );
-  if (previousOrder) {
-    return { requested: true, valid: false, reason: "coupon-first-order-only", customer: existingCustomer, discountAmount: 0 };
-  }
-
-  const redeemedOrder = await findCouponRedemption(
-    { code, email, phone, customerId: customerId ?? existingCustomer?._id },
-    { session }
-  );
-  if (redeemedOrder) {
-    return { requested: true, valid: false, reason: "coupon-already-used", customer: existingCustomer, discountAmount: 0 };
-  }
-
-  return { requested: true, valid: true, reason: null, customer: existingCustomer, discountAmount: 0 };
-}
-
-function buildCouponError(reason) {
-  const messages = {
-    "coupon-not-found": "Cupón no válido. Revisa el código introducido.",
-    "coupon-requires-customer": "Para usar PRIMER10 necesitamos email o teléfono del cliente.",
-    "coupon-already-used": "El cupón PRIMER10 ya fue utilizado por este cliente.",
-    "coupon-first-order-only": "PRIMER10 solo puede aplicarse al primer pedido del cliente."
-  };
-
-  return messages[reason] ?? "No se pudo aplicar el cupón.";
 }
 
 function normalizeDelivery(payload) {
@@ -201,9 +126,11 @@ function buildNotificationHistory(notifications) {
   const now = new Date().toISOString();
   return ["email"].map((type) => ({
     type,
-    status: notifications?.[type]?.sent ? "sent" : "failed",
+    status: notifications?.[type]?.state ?? (notifications?.[type]?.sent ? "sent" : "failed"),
     date: now,
-    error: notifications?.[type]?.warning ?? null
+    error: notifications?.[type]?.warning ?? null,
+    ...(notifications?.[type]?.event ? { event: notifications[type].event } : {}),
+    ...(notifications?.[type]?.recipients ? { recipients: notifications[type].recipients } : {})
   }));
 }
 
@@ -274,17 +201,15 @@ export async function notifyPersistedOrder(order, {
   notificationAppender = appendOrderNotifications,
   requestId
 } = {}) {
-  let emailSent = false;
+  let email;
   try {
-    await emailSender(order);
-    emailSent = true;
+    email = summarizeOrderEmail(await emailSender(order));
   } catch (error) {
     logger.exception("order.notification.email_failed", error, { requestId, orderId: order.orderId });
+    email = emailResult("failed", "email-not-sent");
   }
 
-  const notifications = {
-    email: { sent: emailSent, warning: emailSent ? null : "email-not-sent" }
-  };
+  const notifications = { email: { ...email, event: "order.created" } };
   try {
     await notificationAppender(order.orderId, buildNotificationHistory(notifications));
   } catch (error) {
@@ -293,7 +218,7 @@ export async function notifyPersistedOrder(order, {
 
   return {
     notifications,
-    warnings: emailSent ? [] : ["email-not-sent"]
+    warnings: email.warning ? ["email-not-sent"] : []
   };
 }
 
@@ -323,16 +248,26 @@ export async function resolveOrderPayment(payload, { loadSettings = getCanonical
   };
 }
 
-function getStoredNotifications(order) {
+function summarizeOrderEmail(recipients) {
+  if (!Array.isArray(recipients) || !recipients.length) return emailResult("failed", "email-not-sent");
+  const customer = recipients.find(result => result.role === "customer");
+  const relevant = customer && customer.warning !== "email-no-recipient" ? customer : recipients.find(result => result.role === "admin");
+  return { ...(relevant ?? emailResult("pending", "notification-pending")), recipients };
+}
+
+async function getStoredNotifications(order) {
+  try {
+    const results = await emailDeliveryService.findResults("order.created", order.orderId);
+    if (results.length) return { email: summarizeOrderEmail(results) };
+  } catch {
+    // Older orders and temporary audit outages still have the original history.
+  }
   const history = Array.isArray(order?.notifications) ? order.notifications : [];
-  const email = [...history].reverse().find((entry) => entry?.type === "email");
-  if (!email) return { email: { sent: false, warning: "notification-pending" } };
-  return {
-    email: {
-      sent: email.status === "sent",
-      warning: email.status === "sent" ? null : (email.error ?? "email-not-sent")
-    }
-  };
+  const email = history.find((entry) => entry?.event === "order.created") ??
+    history.find((entry) => entry?.type === "email" && !entry.event);
+  if (!email) return { email: emailResult("pending", "notification-pending") };
+  const state = email.status === "sent" ? "accepted" : email.status;
+  return { email: emailResult(state, email.error ?? null, { ...(email.recipients ? { recipients: email.recipients } : {}) }) };
 }
 
 function buildCreateOrderResponse(order, { notifications, warnings = [], replay = false } = {}) {
@@ -347,8 +282,13 @@ function buildCreateOrderResponse(order, { notifications, warnings = [], replay 
       valid: Boolean(order.couponCode),
       discountAmount: order.discountAmount,
       discountPercent: order.discountPercent,
+      ...(order.couponSnapshot ? { snapshot: order.couponSnapshot } : {}),
       reason: null
     },
+    extraFillings: (order.items ?? []).flatMap((item) => {
+      const extra = item.customization?.find((option) => option.groupKey === "extraFilling");
+      return extra ? [{ name: item.name, quantity: item.quantity, extra }] : [];
+    }),
     paymentStatus: order.paymentStatus ?? order.payment?.status ?? "pending",
     paymentExpiresAt: order.paymentExpiresAt ?? null,
     totals: {
@@ -362,6 +302,7 @@ function buildCreateOrderResponse(order, { notifications, warnings = [], replay 
 }
 
 async function createOrderWithinTransaction({ payload, auth, idempotencyKey, requestFingerprint, session, quoteService }) {
+  const managedCoupons = couponEngineEnabled();
   const orderIdentity = buildOrderIdentity(payload, auth);
   const customerEmailNormalized = normalizeCustomerEmail(payload, auth);
   const normalizedDelivery = normalizeDelivery(payload);
@@ -378,7 +319,8 @@ async function createOrderWithinTransaction({ payload, auth, idempotencyKey, req
   }
 
   const canonicalItems = await calculateCanonicalOrderItems(payload.items, {
-    productFinder: (id) => findProductById(id, { session })
+    productFinder: (id) => findProductById(id, { session }),
+    verifyExtraFillingPrice: true
   });
   const requiresAdvancePayment = requiresAdvancePaymentForItems(canonicalItems);
   const preparationNoticeHours = getOrderPreparationNoticeHours(canonicalItems);
@@ -394,29 +336,33 @@ async function createOrderWithinTransaction({ payload, auth, idempotencyKey, req
     throw new OrderCreationBusinessError("Este pedido requiere pago anticipado y no permite pago en efectivo.");
   }
 
+  if (managedCoupons) await lockCouponLifecycle(session);
   const subtotal = calculateItemsSubtotal(canonicalItems);
   const requestedCouponCode = getRequestedCouponCode(payload);
-  const couponValidation = await validateFirstOrderCoupon({
-    code: requestedCouponCode,
-    email: customerEmailNormalized,
-    phone: canonicalPhone,
-    customerId: payload?.customerId
-  }, { session });
-  if (couponValidation.requested && !couponValidation.valid) {
-    throw new OrderCreationBusinessError(buildCouponError(couponValidation.reason), 400, {
-      coupon: { code: requestedCouponCode, valid: false, reason: couponValidation.reason }
-    });
+  if (requestedCouponCode === LEGACY_COUPON_CODE) throw new CouponError("Esta promoción ha finalizado.");
+  if (requestedCouponCode && !managedCoupons) throw new CouponError("El motor de cupones está desactivado.", 409, "COUPON_ENGINE_DISABLED");
+  const aliases = managedCoupons ? await resolveCouponIdentity({ email: customerEmailNormalized, accountEmail: auth?.email, phone: canonicalPhone, userId: orderIdentity.userId }, session) : [];
+  const couponSnapshot = managedCoupons && requestedCouponCode
+    ? await quoteManagedCoupon({ code: requestedCouponCode, items: canonicalItems, aliases, userId: orderIdentity.userId, session })
+    : null;
+  if (couponSnapshot && payload.couponQuote) {
+    const { subtotalCents, eligibleCents, discountCents } = payload.couponQuote;
+    if (subtotalCents !== Math.round(subtotal * 100) || eligibleCents !== couponSnapshot.eligibleCents || discountCents !== couponSnapshot.discountCents) {
+      throw new CouponError("El descuento ha cambiado. Revisa el resumen del pedido.", 409, "COUPON_QUOTE_CHANGED");
+    }
   }
-
-  const discountAmount = couponValidation.valid ? calculateFirstOrderDiscount(subtotal) : 0;
+  const discountAmount = (couponSnapshot?.discountCents ?? 0) / 100;
   const total = Number((subtotal - discountAmount + normalizedShipping.details.cost).toFixed(2));
   const orderId = `MLG-${randomUUID().slice(0, 8).toUpperCase()}`;
   const createdAt = new Date().toISOString();
   const paymentExpiresAt = paymentExpiresAtForOrder(normalizedPayment.method, createdAt);
+  const { couponClaimToken, couponQuote, ...orderPayload } = payload;
   const order = {
-    ...payload,
+    ...orderPayload,
     customer: { ...(payload.customer ?? {}), phone: canonicalPhone },
     ...orderIdentity,
+    customerId: null,
+    paymentConfirmedAt: null,
     customerEmailNormalized,
     items: canonicalItems,
     deliveryDate: normalizedDelivery.date,
@@ -444,23 +390,14 @@ async function createOrderWithinTransaction({ payload, auth, idempotencyKey, req
     shipping: normalizedShipping.details,
     shippingCost: normalizedShipping.details.cost,
     subtotal,
-    couponCode: couponValidation.valid ? FIRST_ORDER_COUPON.code : null,
+    couponCode: couponSnapshot?.code ?? null,
+    couponSnapshot,
     discountAmount,
-    discountType: couponValidation.valid ? FIRST_ORDER_COUPON.discountType : null,
-    discountPercent: couponValidation.valid ? FIRST_ORDER_COUPON.percent : 0,
+    discountType: couponSnapshot?.type ?? null,
+    discountPercent: couponSnapshot?.type === "percent" ? couponSnapshot.value / 100 : 0,
     total,
     marketingConsent,
-    promotions: {
-      ...(payload.promotions ?? {}),
-      firstOrderDiscount: {
-        code: FIRST_ORDER_COUPON.code,
-        percent: FIRST_ORDER_COUPON.percent,
-        status: couponValidation.valid ? "used" : "not_requested",
-        discountAmount,
-        appliesTo: FIRST_ORDER_COUPON.appliesTo,
-        ...(couponValidation.valid ? { usedAt: createdAt, orderId } : {})
-      }
-    },
+    promotions: undefined,
     orderId,
     idempotencyKey,
     requestFingerprint,
@@ -470,15 +407,10 @@ async function createOrderWithinTransaction({ payload, auth, idempotencyKey, req
     statusHistory: [{ status: "nuevo", at: createdAt, note: null, signature: null }]
   };
 
-  return commitOrderUnitOfWork(order, {
-    session,
-    marketingConsent,
-    coupon: {
-      valid: couponValidation.valid,
-      code: FIRST_ORDER_COUPON.code,
-      percent: FIRST_ORDER_COUPON.percent
-    }
-  });
+  await commitOrderUnitOfWork(order, { session, marketingConsent });
+  if (couponSnapshot) await reserveManagedCoupon(order, couponSnapshot, aliases, session);
+  if (managedCoupons && order.paymentStatus === "paid") await rememberPaidOrder(order, session);
+  return order;
 }
 
 export async function createOrder(req, res, { quoteService = calculateShippingQuote } = {}) {
@@ -523,7 +455,7 @@ export async function createOrder(req, res, { quoteService = calculateShippingQu
 
     if (result.replay) {
       res.setHeader?.("Idempotent-Replay", "true");
-      const storedNotifications = getStoredNotifications(result.order);
+      const storedNotifications = await getStoredNotifications(result.order);
       const storedWarning = storedNotifications.email.warning;
       logger.info("order_idempotent_replay", {
         requestId: req.requestId,
@@ -575,7 +507,7 @@ export async function createOrder(req, res, { quoteService = calculateShippingQu
     if (error instanceof RoutingProviderError) {
       return res.status(error.status).json({ message: error.message, code: error.code });
     }
-    if (error instanceof OrderPricingError || error instanceof OrderStockError || error instanceof CouponConsumptionError || error instanceof OrderCreationBusinessError) {
+    if (error instanceof OrderPricingError || error instanceof OrderStockError || error instanceof CouponError || error instanceof OrderCreationBusinessError) {
       const status = Number(error.status ?? (error instanceof OrderStockError ? 409 : 400));
       logger.warn("order_transaction_aborted", {
         requestId: req.requestId,
@@ -658,7 +590,7 @@ export async function updateOrderStatusForAdmin(req, res) {
         ok: true,
         order: existing,
         notifications: {
-          email: { sent: false, warning: "status-unchanged" }
+          email: emailResult("skipped", "status-unchanged")
         }
       });
     }
@@ -679,7 +611,7 @@ export async function updateOrderStatusForAdmin(req, res) {
         statusNote: statusNote ?? null
       })
       : {
-        email: { sent: false, warning: "status-not-notified" }
+        email: emailResult("skipped", "status-not-notified", { event: "order.status" })
       };
 
     await appendOrderNotifications(orderId, buildNotificationHistory(notifications));
@@ -722,7 +654,7 @@ export async function updateOrderPaymentForAdmin(req, res) {
     const existing = await findOrderById(orderId);
     if (!existing) return res.status(404).json({ error: "Order not found" });
     if (existing.paymentStatus === paymentStatus || existing?.payment?.status === paymentStatus) {
-      return res.status(200).json({ ok: true, order: existing, notifications: { email: { sent: false, warning: "payment-unchanged" } } });
+      return res.status(200).json({ ok: true, order: existing, notifications: { email: emailResult("skipped", "payment-unchanged") } });
     }
     if (paymentStatus === "paid") {
       if (VOID_ORDER_STATUSES.includes(existing.status) || existing.inventoryReleasedAt) {
@@ -743,24 +675,25 @@ export async function updateOrderPaymentForAdmin(req, res) {
       note,
       confirmedAt: paymentStatus === "paid" ? new Date().toISOString() : null
     }, { paymentUpdatedBy: req.auth?.email ?? "admin" });
-    if (paymentStatus === "paid" && !updated) {
+    if (!updated) {
       return res.status(409).json({
-        error: "No se puede confirmar el pago de este pedido.",
+        error: "No se puede cambiar el pago de este pedido. Comprueba su estado o usa la recuperación administrativa.",
         code: "PAYMENT_NOT_CONFIRMABLE"
       });
     }
-    let email = { sent: false, warning: "payment-not-notified" };
-    if (notifyCustomer && paymentStatus === "paid" && existing.customer?.email) {
-      try {
-        await sendOrderStatusEmail(updated, { status: updated.status, statusNote: `Pago confirmado. ${note}`.trim() });
-        email = { sent: true, warning: null };
-      } catch (error) {
-        email = { sent: false, warning: error.message ?? "payment-email-failed" };
-      }
-    }
+    const email = notifyCustomer && paymentStatus === "paid"
+      ? await sendOrderStatusEmail(updated, {
+        event: "order.payment_confirmed",
+        occurrence: updated.paymentConfirmedAt ?? updated.payment?.confirmedAt,
+        status: updated.status,
+        statusNote: `Pago confirmado. ${note}`.trim()
+      })
+      : emailResult("skipped", "payment-not-notified");
+    email.event = "order.payment_confirmed";
     await appendOrderNotifications(orderId, buildNotificationHistory({ email }));
     return res.status(200).json({ ok: true, order: updated, notifications: { email } });
   } catch (error) {
+    if (error instanceof PaymentNotConfirmableError) return res.status(409).json({ error: error.message, code: error.code });
     return res.status(500).json({ error: error.message ?? "Unexpected error" });
   }
 }

@@ -1,0 +1,68 @@
+.coupon-box { display: grid; gap: .35rem; }
+.coupon-box label {
+  display: grid;
+  gap: .28rem;
+  font-size: .75rem;
+  font-weight: 650;
+  color: var(--text-soft);
+}
+.coupon-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+.coupon-row input {
+  height: 46px;
+  padding: 0 .8rem;
+  background: transparent;
+  color: var(--text-main);
+  border: 1px solid color-mix(in srgb, var(--border-soft) 55%, transparent);
+  border-radius: 8px;
+}
+.coupon-row input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-green) 80%, var(--text-main) 20%);
+  outline-offset: 1px;
+}
+.coupon-apply {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: .85rem;
+  color: var(--text-soft);
+  font-weight: 550;
+}
+.coupon-apply:hover:not(:disabled) { color: var(--text-main); }
+.coupon-applied {
+  display: flex;
+  justify-content: space-between;
+  gap: .65rem;
+  align-items: center;
+  padding-top: .15rem;
+  color: var(--ok-text);
+  font-size: .84rem;
+  font-weight: 550;
+}
+.coupon-applied strong { font-weight: 650; font-variant-numeric: tabular-nums; }
+.coupon-remove {
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 550;
+  min-height: 40px;
+  padding: 0 .15rem;
+  cursor: pointer;
+}
+.coupon-remove:hover,
+.coupon-remove:focus-visible { color: var(--error-text); }
+.field-error { color: var(--error-text); font-weight: 650; font-size: .78rem; }
+
+
+:host { display: block; min-width: 0; }
+.coupon-contact { display: grid; gap: .45rem; }
+.coupon-contact input { display: block; width: 100%; }
+.coupon-applied small { display: block; }
+.coupon-remove { justify-self: start; }
+
+@media (min-width: 42rem) {
+  .coupon-row { grid-template-columns: minmax(0, 1fr) auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coupon-apply { transition: none; transform: none; }
+}

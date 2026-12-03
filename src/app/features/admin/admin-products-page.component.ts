@@ -1,10 +1,12 @@
+import { isCakeProduct } from '../../core/utils/order-preparation';
+import { normalizeCustomizationOptions } from '../../core/utils/customization-pricing';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { getUserFriendlyError } from '../../core/utils/user-friendly-error';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ProductApiRecord, ProductCustomizationGroupKey, ProductCustomizationGroupSettings } from '../../core/models/product.model';
+import { ExtraFillingConfig, ProductApiRecord, ProductCustomizationOption, ProductCustomizationGroupKey, ProductCustomizationGroupSettings } from '../../core/models/product.model';
 import { matchesProductSearch } from '../../core/models/product-filter';
 import { ALLERGEN_CATALOG, AllergenId, emptyFoodInformation, getAllergenLabel, normalizeFoodInformation } from '../../core/config/allergens.config';
 import { PRODUCT_CREATION_PRESETS } from '../../core/config/product-creation-presets.config';
@@ -45,6 +47,12 @@ export class AdminProductsPageComponent {
   customizationSizesText = '';
   customizationFlavorsText = '';
   customizationFillingsText = '';
+  extraFillingEnabled = false;
+  extraFillingBySize = false;
+  extraFillingPrice: number | null = null;
+  extraFillingPrices: Record<string, number | null> = {};
+  extraFillingIds: string[] = [];
+  private originalExtraOptions?: ProductApiRecord['customizationOptions'];
   customizationToppingsText = '';
   customizationDecorationsText = '';
   customizationGroupSettings: Record<ProductCustomizationGroupKey, Required<ProductCustomizationGroupSettings>> = defaultGroupSettings();
@@ -437,6 +445,56 @@ export class AdminProductsPageComponent {
     };
   }
 
+  extraFillingAvailable(): boolean {
+    return isCakeProduct(this.form);
+  }
+
+  extraFillingOptions(group: 'sizes' | 'fillings'): ProductCustomizationOption[] {
+    const text = group === 'sizes' ? this.customizationSizesText : this.customizationFillingsText;
+    const originals = this.originalExtraOptions?.[group] ?? [];
+    const options = this.parseOptions(text).map((option) => ({
+      ...option,
+      id: originals.find((original) => original.name === option.name)?.id
+    }));
+    return normalizeCustomizationOptions({ [group]: options })[group] ?? [];
+  }
+
+  trackExtraOption(_index: number, option: ProductCustomizationOption): string | undefined { return option.id; }
+
+  toggleExtraFilling(id: string): void {
+    this.extraFillingIds = this.extraFillingIds.includes(id)
+      ? this.extraFillingIds.filter((item) => item !== id)
+      : [...this.extraFillingIds, id];
+  }
+
+  private extraFillingPayload(): ExtraFillingConfig | undefined {
+    if (!this.extraFillingEnabled || !this.extraFillingAvailable()) return undefined;
+    const fillingIds = this.extraFillingOptions('fillings').map((item) => item.id!)
+      .filter((id) => this.extraFillingIds.includes(id));
+    if (!fillingIds.length) throw new Error('Selecciona al menos un relleno extra.');
+    const cents = (value: number | null | undefined): number => {
+      const amount = Math.round(Number(value) * 100);
+      if (value == null || value < 0 || !Number.isSafeInteger(amount) || Math.abs(value * 100 - amount) > 0.000001) {
+        throw new Error('Introduce un suplemento válido en euros, con hasta dos decimales.');
+      }
+      return amount;
+    };
+    if (!this.extraFillingBySize) return { fillingIds, priceCents: cents(this.extraFillingPrice) };
+    const sizes = this.extraFillingOptions('sizes');
+    if (!sizes.length) throw new Error('Añade tamaños antes de configurar sus suplementos.');
+    return { fillingIds, pricesBySize: Object.fromEntries(sizes.map(({ id }) => [id!, cents(this.extraFillingPrices[id!])])) };
+  }
+
+  private loadExtraFilling(options?: ProductApiRecord['customizationOptions']): void {
+    this.originalExtraOptions = options;
+    const extra = options?.extraFilling;
+    this.extraFillingEnabled = Boolean(extra);
+    this.extraFillingBySize = Boolean(extra?.pricesBySize);
+    this.extraFillingPrice = extra?.priceCents == null ? null : extra.priceCents / 100;
+    this.extraFillingPrices = Object.fromEntries(Object.entries(extra?.pricesBySize ?? {}).map(([id, cents]) => [id, cents / 100]));
+    this.extraFillingIds = [...(extra?.fillingIds ?? [])];
+  }
+
   private normalizedFormPayload(): AdminProductPayload {
     return {
       ...this.form,
@@ -455,9 +513,10 @@ export class AdminProductsPageComponent {
       customizationOptions: {
         themes: this.parseOptions(this.customizationThemesText),
         colors: this.parseOptions(this.customizationColorsText),
-        sizes: this.parseOptions(this.customizationSizesText),
+        sizes: this.extraFillingOptions('sizes'),
         flavors: this.parseOptions(this.customizationFlavorsText),
-        fillings: this.parseOptions(this.customizationFillingsText),
+        fillings: this.extraFillingOptions('fillings'),
+        extraFilling: this.extraFillingPayload(),
         toppings: this.parseOptions(this.customizationToppingsText),
         decorations: this.parseOptions(this.customizationDecorationsText),
         groupSettings: this.customizationGroupSettings
@@ -517,6 +576,7 @@ export class AdminProductsPageComponent {
     this.customizationSizesText = this.stringifyOptions(product.customizationOptions?.sizes);
     this.customizationFlavorsText = this.stringifyOptions(product.customizationOptions?.flavors);
     this.customizationFillingsText = this.stringifyOptions(product.customizationOptions?.fillings);
+    this.loadExtraFilling(product.customizationOptions);
     this.customizationToppingsText = this.stringifyOptions(product.customizationOptions?.toppings);
     this.customizationDecorationsText = this.stringifyOptions(product.customizationOptions?.decorations);
     this.customizationGroupSettings = readGroupSettings(product.customizationOptions);
@@ -555,6 +615,7 @@ export class AdminProductsPageComponent {
     this.customizationSizesText = '';
     this.customizationFlavorsText = '';
     this.customizationFillingsText = '';
+    this.loadExtraFilling();
     this.customizationToppingsText = '';
     this.customizationDecorationsText = '';
     this.customizationGroupSettings = defaultGroupSettings();
@@ -584,6 +645,7 @@ export class AdminProductsPageComponent {
     this.customizationSizesText = this.stringifyOptions(options?.sizes);
     this.customizationFlavorsText = this.stringifyOptions(options?.flavors);
     this.customizationFillingsText = this.stringifyOptions(options?.fillings);
+    this.loadExtraFilling(options);
     this.customizationToppingsText = this.stringifyOptions(options?.toppings);
     this.customizationDecorationsText = this.stringifyOptions(options?.decorations);
     this.customizationGroupSettings = readGroupSettings(options);

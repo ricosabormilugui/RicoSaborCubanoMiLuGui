@@ -5,11 +5,7 @@ import { requestJson } from '../utils/api-client';
 export interface NewsletterSubscribeResult {
   ok: boolean;
   duplicated?: boolean;
-  discount?: {
-    code: string;
-    percent: number;
-    status: string;
-  };
+
 }
 
 @Injectable({ providedIn: 'root' })

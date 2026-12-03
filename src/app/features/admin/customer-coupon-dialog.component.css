@@ -1,0 +1,19 @@
+dialog {
+  width: min(32rem, calc(100vw - 1.5rem));
+  max-height: 85dvh;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 1rem;
+  color: var(--text-main);
+  background: var(--surface-1);
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+}
+dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.content, form, label, dl { display: grid; gap: .55rem; }
+h2, p, dl, dd { margin: 0; }
+dl { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); overflow-wrap: anywhere; }
+dt { color: var(--text-soft); }
+select, textarea { min-width: 0; width: 100%; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.err { color: var(--error-text); }

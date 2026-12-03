@@ -1,4 +1,5 @@
 {
+  "extraFillingGroup": { "key": "extraFilling", "label": "Relleno extra", "selectionType": "single", "required": false },
   "groups": [
     { "key": "themes", "label": "Temática", "selectionType": "single", "required": true },
     { "key": "colors", "label": "Color", "selectionType": "single", "required": true },

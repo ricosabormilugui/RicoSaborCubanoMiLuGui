@@ -20,28 +20,11 @@
       </div>
       <aside class="totals">
         <h2 class="totals-title">Resumen</h2>
-        <div class="coupon-box">
-          <label>
-            Código de descuento
-            <div class="coupon-row">
-              <input [value]="coupon.code()" placeholder="Código" (input)="setCouponCode($event)" aria-label="Código de descuento" />
-              <button class="btn btn-ghost coupon-apply" type="button" (click)="applyCouponWithFeedback()">Aplicar</button>
-            </div>
-          </label>
-          @if (coupon.applied()) {
-            <div class="coupon-applied">
-              <span>Cupón {{ coupon.code() }} <strong>−{{ couponDiscount() | currency:'EUR' }}</strong></span>
-              <button type="button" class="coupon-remove" (click)="removeCoupon()">Quitar</button>
-            </div>
-          }
-          @if (couponMessage()) {
-            <small class="field-error">{{ couponMessage() }}</small>
-          }
-        </div>
+        <app-coupon-entry [context]="couponContext()" [cartMode]="true" />
         <div class="totals-lines">
           <div class="total-row">
             <span>Subtotal</span>
-            <strong>{{ cart.subtotal() | currency:'EUR' }}</strong>
+            <strong>{{ orderSubtotal() | currency:'EUR' }}</strong>
           </div>
           @if (couponDiscount() > 0) {
             <div class="total-row discount">

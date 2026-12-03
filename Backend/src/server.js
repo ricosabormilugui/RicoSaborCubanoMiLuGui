@@ -3,11 +3,23 @@ import { createApp } from "./app.js";
 import { validateRuntimeEnv } from "./lib/env.js";
 import { closeMongoConnection } from "./lib/mongo.js";
 import { logger } from "./lib/logger.js";
-import { startPaymentExpirationJob } from "./services/order-expiration.job.js";
+import { emailDeliveryService } from "./services/email-delivery.service.js";
+import { updateContactLastNotifications } from "./repositories/contacts.repository.js";
+import { expireOverduePaymentReservations, startPaymentExpirationJob } from "./services/order-expiration.job.js";
 
 let server;
 let shuttingDown = false;
 let stopPaymentExpirationJob;
+let emailSweep;
+
+function sweepEmailDeliveries() {
+  emailSweep ??= emailDeliveryService.retryDue().then(results => Promise.all(results
+    .filter(result => result.event === "contact.received" && ["accepted", "failed"].includes(result.state))
+    .map(({ event, entityId, ...email }) => updateContactLastNotifications(entityId, { email }))))
+    .catch(error => logger.exception("email.delivery.sweep_failed", error))
+    .finally(() => { emailSweep = undefined; });
+  return emailSweep;
+}
 
 async function shutdown(reason, exitCode = 0) {
   if (shuttingDown) return;
@@ -38,7 +50,14 @@ try {
       bodyLimit: runtime.bodyLimit,
       corsConfigured: runtime.corsOrigin !== "development-only"
     });
-    stopPaymentExpirationJob = startPaymentExpirationJob();
+    stopPaymentExpirationJob = startPaymentExpirationJob({
+      sweep: async () => {
+        await Promise.allSettled([
+          expireOverduePaymentReservations().catch(error => logger.exception("order.expiration.sweep_failed", error)),
+          sweepEmailDeliveries()
+        ]);
+      }
+    });
   });
   server.requestTimeout = runtime.httpRequestTimeoutMs;
   server.headersTimeout = runtime.httpHeadersTimeoutMs;

@@ -38,7 +38,7 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {},
   const headers = new Headers(init.headers);
   if (!headers.has('X-Request-Id')) headers.set('X-Request-Id', createRequestId());
   try {
-    return await fetch(input, { ...init, headers, signal: controller.signal });
+    return await fetch(input, { ...init, headers, signal: init.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal });
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       throw new ApiRequestError('No hemos podido conectar en este momento. Inténtalo de nuevo.', 0, undefined, 'timeout');

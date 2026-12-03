@@ -1,14 +1,12 @@
-export type AdminCustomerCouponStatus = 'used' | 'available' | 'not_requested' | 'unknown';
-export type AdminCustomerCouponFilter = '' | 'used' | 'not_used';
 export type AdminCustomerOrdersFilter = '' | 'with_orders' | 'without_orders';
 export type AdminCustomerMarketingFilter = '' | 'true' | 'false';
 
-export interface AdminCustomerCoupon {
-  code?: string | null;
-  percent?: number | null;
-  status?: string | null;
-  usedAt?: string | null;
-  orderId?: string | null;
+export interface CustomerCouponSummary {
+  code: string;
+  status: 'available' | 'reserved' | 'used' | 'expired' | 'unavailable';
+  reserved: number;
+  consumed: number;
+  expiresAt: string | null;
 }
 
 export interface AdminCustomer {
@@ -30,8 +28,7 @@ export interface AdminCustomer {
   orderCount?: number | null;
   totalSpent?: number | null;
   lastOrderAt?: string | null;
-  firstOrderDiscount?: AdminCustomerCoupon | null;
-  firstOrderCoupon?: AdminCustomerCoupon | null;
+  couponAssignments?: CustomerCouponSummary[];
 }
 
 export interface AdminCustomerMetrics {

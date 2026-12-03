@@ -1,3 +1,5 @@
+import { createHash, randomUUID } from "node:crypto";
+import { emailResult } from "../services/email-delivery.service.js";
 import { logger } from "../lib/logger.js";
 import {
   addContactReply,
@@ -16,15 +18,6 @@ function serializeContact(contact) {
     ...contact,
     id: String(contact._id),
     _id: undefined
-  };
-}
-
-function buildNotification(type, sent, warning) {
-  return {
-    type,
-    status: sent ? "sent" : "error",
-    error: warning ?? null,
-    date: new Date().toISOString()
   };
 }
 
@@ -81,46 +74,49 @@ export async function replyContactForAdmin(req, res) {
       return res.status(404).json({ error: "Contact not found" });
     }
 
-    const notifications = {
-      email: { sent: false, warning: null }
-    };
-
-    if (sendEmail) {
-      const customerEmail = String(existing.email ?? "").trim();
-      if (!customerEmail) {
-        notifications.email.warning = "cliente sin email";
-      } else {
-        try {
-          await sendDirectEmail({
-            to: customerEmail,
-            subject: `Respuesta a tu solicitud · ${BRAND_CONFIG.name}`,
-            text: replyText
-          });
-          notifications.email.sent = true;
-        } catch (error) {
-          notifications.email.warning = error.message ?? "failed";
-        }
-      }
-    } else {
-      notifications.email.warning = "disabled";
+    const key = String(req.get("Idempotency-Key") ?? "").trim();
+    if (key.length > 200) return res.status(400).json({ error: "Invalid idempotency key" });
+    const date = new Date();
+    const sendCopy = Boolean(sendEmail);
+    const occurrence = key ? createHash("sha256").update(key).digest("hex") : randomUUID();
+    const cutoff = new Date(date.getTime() - 120_000).toISOString();
+    const messageToSave = { from: "admin", text: replyText, date: date.toISOString(), emailEventId: occurrence, sendCopy };
+    const duplicate = key
+      ? { emailEventId: occurrence }
+      : { from: "admin", emailEventId: { $exists: true }, text: replyText, sendCopy, date: { $gte: cutoff } };
+    const updated = await addContactReply(id, messageToSave, duplicate);
+    const savedContact = updated ?? await findContactById(id);
+    if (!savedContact) return res.status(404).json({ error: "Contact not found" });
+    const messageSaved = updated ? messageToSave : [...(savedContact.messages ?? [])].reverse().find(item =>
+      key ? item.emailEventId === occurrence
+        : item.emailEventId && item.from === "admin" && item.text === replyText && item.sendCopy === sendCopy && item.date >= cutoff
+    );
+    if (!messageSaved || messageSaved.text !== replyText || messageSaved.sendCopy !== sendCopy) {
+      return res.status(409).json({ error: "Idempotency key already used for a different reply" });
     }
 
-    const updated = await addContactReply(id, {
-      from: "admin",
-      text: replyText,
-      date: new Date().toISOString()
-    });
+    const email = sendCopy
+      ? await sendDirectEmail({
+        to: savedContact.email,
+        subject: `Respuesta a tu solicitud · ${BRAND_CONFIG.name}`,
+        text: messageSaved.text,
+        event: "contact.reply",
+        entityId: String(savedContact._id),
+        occurrence: messageSaved.emailEventId
+      })
+      : emailResult("skipped", "disabled");
+    if (updated) {
+      await appendContactNotifications(id, [{
+        type: "email", event: "contact.reply", status: email.state, error: email.warning,
+        deliveryId: email.deliveryId, date: new Date().toISOString()
+      }]).catch(error => logger.exception("contact.reply.email_audit_failed", error, { contactId: id }));
+    }
 
-    await appendContactNotifications(id, [
-      buildNotification("email", notifications.email.sent, notifications.email.warning)
-    ]);
-
-    const refreshed = await findContactById(id);
-
+    const refreshed = updated ? await findContactById(id) : savedContact;
     return res.status(200).json({
       ok: true,
-      contact: serializeContact(refreshed ?? updated),
-      notifications
+      contact: serializeContact(refreshed ?? savedContact),
+      notifications: { email }
     });
   } catch (error) {
     return res.status(500).json({ error: error.message ?? "Unexpected error" });

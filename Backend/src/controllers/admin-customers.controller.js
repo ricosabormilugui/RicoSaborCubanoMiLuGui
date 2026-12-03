@@ -1,11 +1,14 @@
+import { customerCouponSummaries } from "../services/customer-coupons.service.js";
 import { logger } from "../lib/logger.js";
 import { listCustomers } from "../repositories/customers.repository.js";
 
-function serializeCustomer(customer) {
+function serializeCustomer(customer, assignments) {
   if (!customer) return null;
 
+  const { firstOrderDiscount, firstOrderCoupon, ...current } = customer;
   return {
-    ...customer,
+    ...current,
+    couponAssignments: assignments,
     id: String(customer._id),
     _id: undefined
   };
@@ -23,19 +26,18 @@ export async function listCustomersForAdmin(req, res) {
     const search = String(req.query.search ?? "").trim();
     const limit = req.query.limit ? Number(req.query.limit) : 50;
     const page = req.query.page ? Number(req.query.page) : 1;
-    const couponStatus = String(req.query.couponStatus ?? "").trim();
 
     const result = await listCustomers({
       search: search || undefined,
       marketingConsent: parseBooleanFilter(req.query.marketing),
       hasOrders: parseBooleanFilter(req.query.hasOrders),
-      couponStatus: couponStatus === "used" || couponStatus === "not_used" ? couponStatus : undefined,
       limit: Number.isFinite(limit) ? Math.min(limit, 100) : 50,
       page: Number.isFinite(page) ? page : 1
     });
 
-    return res.status(200).json({
-      customers: result.customers.map(serializeCustomer),
+    const summaries = await customerCouponSummaries(result.customers.map(customer => String(customer._id)));
+    return res.set("Cache-Control", "no-store").status(200).json({
+      customers: result.customers.map(customer => serializeCustomer(customer, summaries.get(String(customer._id)) ?? [])),
       pagination: {
         page: result.page,
         limit: result.limit,

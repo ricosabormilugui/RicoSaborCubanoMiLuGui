@@ -138,13 +138,13 @@ export async function markContactAsRead(id) {
   );
 }
 
-export async function addContactReply(id, message) {
+export async function addContactReply(id, message, duplicate) {
   const objectId = toObjectId(id);
   if (!objectId) return null;
 
   const collection = await getContactsCollection();
   return collection.findOneAndUpdate(
-    { _id: objectId },
+    { _id: objectId, ...(duplicate ? { messages: { $not: { $elemMatch: duplicate } } } : {}) },
     {
       $set: {
         status: "respondido",

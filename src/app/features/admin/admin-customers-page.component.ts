@@ -7,7 +7,6 @@ import { RouterLink } from '@angular/router';
 import { buildWhatsAppContactUrl } from '../../core/config/whatsapp.config';
 import {
   AdminCustomer,
-  AdminCustomerCouponFilter,
   AdminCustomerMarketingFilter,
   AdminCustomerMetrics,
   AdminCustomerOrdersFilter,
@@ -15,11 +14,13 @@ import {
 } from '../../core/models/admin-customer.model';
 import { AdminAuthService } from '../../core/services/admin-auth.service';
 import { AdminCustomerService } from '../../core/services/admin-customer.service';
+import { AdminCouponService } from '../../core/services/admin-coupon.service';
+import { CustomerCouponDialogComponent } from './customer-coupon-dialog.component';
 import { AdminOrderService } from '../../core/services/admin-order.service';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, CustomerCouponDialogComponent],
   template: `
     <section class="card" *ngIf="!auth.isAuthenticated(); else panel">
       <h1>Acceso administrador</h1>
@@ -46,6 +47,7 @@ import { AdminOrderService } from '../../core/services/admin-order.service';
             <button class="btn" routerLink="/admin/cocina">Cocina</button>
             <button class="btn" routerLink="/admin/productos">Productos</button>
             <button class="btn" routerLink="/admin/portada">Portada</button>
+            <button class="btn" routerLink="/admin/cupones">Cupones</button>
             <button class="btn" routerLink="/admin/pagos">Pagos</button>
             <button class="btn" (click)="logout()">Salir</button>
           </div>
@@ -88,14 +90,6 @@ import { AdminOrderService } from '../../core/services/admin-order.service';
             </select>
           </label>
           <label>
-            Cupón
-            <select [(ngModel)]="couponFilter" name="couponFilter" (change)="applyFilters()">
-              <option value="">Todos</option>
-              <option value="used">Usado</option>
-              <option value="not_used">No usado</option>
-            </select>
-          </label>
-          <label>
             Límite
             <select [(ngModel)]="limit" name="limit" (change)="applyFilters()">
               <option [ngValue]="25">25</option>
@@ -123,9 +117,6 @@ import { AdminOrderService } from '../../core/services/admin-order.service';
                 <h2>{{ customer.fullName || 'Cliente sin nombre' }}</h2>
                 <p class="muted">Alta: {{ customer.createdAt ? (customer.createdAt | date:'dd/MM/yyyy HH:mm') : 'N/A' }}</p>
               </div>
-              <span class="coupon" [class.used]="isCouponUsed(customer)" [class.available]="!isCouponUsed(customer)">
-                {{ couponLabel(customer) }}
-              </span>
             </header>
 
             <div class="customer-grid">
@@ -155,13 +146,28 @@ import { AdminOrderService } from '../../core/services/admin-order.service';
               </div>
             </div>
 
+            @if (customer.couponAssignments?.length) {
+              <ul aria-label="Cupones asignados">
+                @for (coupon of customer.couponAssignments; track coupon.code) {
+                  <li><strong>{{ coupon.code }}</strong> · {{ couponStatus[coupon.status] }}
+                    @if (coupon.reserved) { · {{ coupon.reserved }} en reserva }
+                    @if (coupon.consumed) { · {{ coupon.consumed }} confirmados }
+                  </li>
+                }
+              </ul>
+            } @else { <p class="muted">Sin cupones asignados.</p> }
             <div class="quick-actions">
+              <button class="btn btn-secondary" type="button" (click)="assigningTo.set(customer)">Asignar cupón</button>
               <button class="btn btn-secondary" type="button" (click)="copyValue(customer.email, 'Email')" [disabled]="!customer.email">Copiar email</button>
               <button class="btn btn-secondary" type="button" (click)="copyValue(customer.phone, 'Teléfono')" [disabled]="!customer.phone">Copiar teléfono</button>
               <a class="btn btn-primary" [href]="whatsappContactUrl" target="_blank" rel="noopener noreferrer">Contactar por WhatsApp</a>
             </div>
           </article>
         </div>
+
+        @if (assigningTo(); as customer) {
+          <app-customer-coupon-dialog [customer]="customer" (closed)="assigningTo.set(null)" (assigned)="refreshCouponSummary($event)" />
+        }
 
         <ng-template #emptyState>
           <div class="empty">No hay clientes para los filtros seleccionados.</div>
@@ -197,9 +203,6 @@ import { AdminOrderService } from '../../core/services/admin-order.service';
     `.customer-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.65rem;margin-bottom:.85rem}`,
     `.customer-grid div{background:var(--surface-0);border:1px solid var(--border-soft);border-radius:10px;padding:.65rem;min-width:0}`,
     `.customer-grid strong{display:block;overflow-wrap:anywhere;color:var(--text-main);margin-top:.15rem}`,
-    `.coupon{border-radius:999px;padding:.28rem .65rem;color:var(--on-accent);font-weight:900;background:var(--status-cancelled-bg)}`,
-    `.coupon.used{background:var(--status-delivered-bg)}`,
-    `.coupon.available{background:var(--status-sent-bg)}`,
     `.empty{border:1px dashed var(--border-soft);border-radius:14px;padding:1.2rem;text-align:center;color:var(--text-soft);background:var(--surface-1)}`,
     `.err{color:var(--error-text);white-space:pre-line}`,
     `.ok{color:var(--ok-text);white-space:pre-line}`,
@@ -214,13 +217,15 @@ export class AdminCustomersPageComponent {
   search = '';
   marketingFilter: AdminCustomerMarketingFilter = '';
   ordersFilter: AdminCustomerOrdersFilter = '';
-  couponFilter: AdminCustomerCouponFilter = '';
   limit = 50;
   readonly whatsappContactUrl = buildWhatsAppContactUrl();
 
   readonly loading = signal(false);
   readonly error = signal('');
+  private readonly couponAdmin = inject(AdminCouponService);
   readonly customers = signal<AdminCustomer[]>([]);
+  readonly assigningTo = signal<AdminCustomer | null>(null);
+  readonly couponStatus = { available: 'Disponible', reserved: 'Reservado', used: 'Utilizado', expired: 'Caducado', unavailable: 'No disponible' };
   readonly metrics = signal<AdminCustomerMetrics>({ totalCustomers: 0, marketingCustomers: 0, customersWithOrders: 0 });
   readonly pagination = signal<AdminCustomerPagination>({ page: 1, limit: 50, total: 0, hasNextPage: false, hasPreviousPage: false });
   readonly currentPage = computed(() => this.pagination().page);
@@ -264,7 +269,6 @@ export class AdminCustomersPageComponent {
     this.search = '';
     this.marketingFilter = '';
     this.ordersFilter = '';
-    this.couponFilter = '';
     this.limit = 50;
     await this.loadCustomers(1);
   }
@@ -288,7 +292,6 @@ export class AdminCustomersPageComponent {
         search: this.search,
         marketingFilter: this.marketingFilter,
         ordersFilter: this.ordersFilter,
-        couponFilter: this.couponFilter,
         page,
         limit: this.limit
       });
@@ -307,13 +310,15 @@ export class AdminCustomersPageComponent {
     return customer.id;
   }
 
-  isCouponUsed(customer: AdminCustomer): boolean {
-    return customer.firstOrderDiscount?.status === 'used' || customer.firstOrderCoupon?.status === 'used';
-  }
-
-  couponLabel(customer: AdminCustomer): string {
-    if (this.isCouponUsed(customer)) return 'PRIMER10 usado';
-    return 'PRIMER10 no usado';
+  async refreshCouponSummary(id: string): Promise<void> {
+    try {
+      const response = await this.couponAdmin.customerSummary(id);
+      this.customers.update(customers => customers.map(customer =>
+        customer.id === id ? { ...customer, couponAssignments: response.items } : customer
+      ));
+    } catch {
+      this.notifications.warning('Cupón asignado', 'No se pudo actualizar el resumen de la ficha.');
+    }
   }
 
   async copyValue(value: string | null | undefined, label: string): Promise<void> {

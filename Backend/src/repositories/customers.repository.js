@@ -1,13 +1,15 @@
+import { LEGACY_COUPON_CODE } from "../config/coupons.config.js";
 import { ObjectId } from "mongodb";
 import { ensureIndexes, getCollection } from "../lib/mongo.js";
 
 const FIRST_ORDER_DISCOUNT = {
-  code: "PRIMER10",
+  code: LEGACY_COUPON_CODE,
   percent: 10,
   status: "available"
 };
 
 const FIRST_ORDER_COUPON = { ...FIRST_ORDER_DISCOUNT };
+const legacyPromotionDefaults = { firstOrderDiscount: FIRST_ORDER_DISCOUNT, firstOrderCoupon: FIRST_ORDER_COUPON };
 
 function getCustomersCollectionName() {
   return process.env.MONGODB_CUSTOMERS_COLLECTION ?? process.env.CUSTOMERS_COLLECTION ?? "customers";
@@ -85,7 +87,7 @@ export async function findCustomerForCoupon({ email, phone, customerId } = {}, {
   return collection.findOne({ $or: clauses }, { session });
 }
 
-export async function markFirstOrderCouponUsed(customerId, { orderId, code = "PRIMER10", percent = 10 } = {}, { session } = {}) {
+export async function markFirstOrderCouponUsed(customerId, { orderId, code = LEGACY_COUPON_CODE, percent = 10 } = {}, { session } = {}) {
   if (!customerId || !ObjectId.isValid(String(customerId))) return null;
 
   const collection = await getCustomersCollection();
@@ -136,8 +138,7 @@ export async function releaseFirstOrderCouponIfOwnedByOrder(customerId, orderId,
     },
     {
       $set: {
-        firstOrderDiscount: FIRST_ORDER_DISCOUNT,
-        firstOrderCoupon: FIRST_ORDER_COUPON,
+        ...legacyPromotionDefaults,
         updatedAt: now
       }
     },
@@ -193,9 +194,7 @@ export async function upsertCustomerFromOrder(order, { marketingConsent = false,
       $set: set,
       $setOnInsert: {
         createdAt: now,
-        source: "checkout",
-        firstOrderDiscount: FIRST_ORDER_DISCOUNT,
-        firstOrderCoupon: FIRST_ORDER_COUPON
+        source: "checkout"
       },
       $addToSet: {
         orderIds: order.orderId
@@ -237,9 +236,7 @@ export async function subscribeCustomerToNewsletter({ email, consent, source = "
       },
       $setOnInsert: {
         createdAt: now,
-        source,
-        firstOrderDiscount: FIRST_ORDER_DISCOUNT,
-        firstOrderCoupon: FIRST_ORDER_COUPON
+        source
       }
     },
     { upsert: true, returnDocument: "after" }
@@ -247,8 +244,7 @@ export async function subscribeCustomerToNewsletter({ email, consent, source = "
 
   return {
     customer: result,
-    duplicated: alreadySubscribed,
-    discount: result?.firstOrderDiscount ?? FIRST_ORDER_DISCOUNT
+    duplicated: alreadySubscribed
   };
 }
 
@@ -276,9 +272,7 @@ export async function upsertCustomerFromContact(contact) {
         source: "contact_form",
         marketingConsent: false,
         acceptsPromotions: false,
-        marketingConsentAt: null,
-        firstOrderDiscount: FIRST_ORDER_DISCOUNT,
-        firstOrderCoupon: FIRST_ORDER_COUPON
+        marketingConsentAt: null
       },
       $addToSet: {
         contactIds: String(contact?._id ?? contact?.id ?? "")
@@ -292,7 +286,7 @@ function escapeRegex(value) {
   return String(value ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function buildCustomersQuery({ search, marketingConsent, hasOrders, couponStatus } = {}) {
+function buildCustomersQuery({ search, marketingConsent, hasOrders } = {}) {
   const query = {};
 
   if (typeof marketingConsent === "boolean") {
@@ -301,15 +295,6 @@ function buildCustomersQuery({ search, marketingConsent, hasOrders, couponStatus
 
   if (typeof hasOrders === "boolean") {
     query.orderCount = hasOrders ? { $gt: 0 } : { $in: [null, 0] };
-  }
-
-  if (couponStatus === "used") {
-    query.$or = [{ "firstOrderDiscount.status": "used" }, { "firstOrderCoupon.status": "used" }];
-  } else if (couponStatus === "not_used") {
-    query.$and = [
-      { $or: [{ "firstOrderDiscount.status": { $ne: "used" } }, { firstOrderDiscount: { $exists: false } }] },
-      { $or: [{ "firstOrderCoupon.status": { $ne: "used" } }, { firstOrderCoupon: { $exists: false } }] }
-    ];
   }
 
   const term = String(search ?? "").trim();
@@ -324,24 +309,18 @@ function buildCustomersQuery({ search, marketingConsent, hasOrders, couponStatus
       searchFields.push({ phone: { $regex: escapeRegex(digits), $options: "i" } });
     }
 
-    const searchClause = { $or: searchFields };
-
-    if (query.$and) {
-      query.$and.push(searchClause);
-    } else {
-      query.$and = [searchClause];
-    }
+    query.$or = searchFields;
   }
 
   return query;
 }
 
-export async function listCustomers({ search, marketingConsent, hasOrders, couponStatus, limit = 100, page = 1 } = {}) {
+export async function listCustomers({ search, marketingConsent, hasOrders, limit = 100, page = 1 } = {}) {
   const collection = await getCustomersCollection();
   const safeLimit = Math.max(1, Math.min(Number(limit) || 100, 300));
   const safePage = Math.max(1, Number(page) || 1);
   const skip = (safePage - 1) * safeLimit;
-  const query = buildCustomersQuery({ search, marketingConsent, hasOrders, couponStatus });
+  const query = buildCustomersQuery({ search, marketingConsent, hasOrders });
 
   const [customers, total, metrics] = await Promise.all([
     collection
@@ -393,4 +372,18 @@ export async function getCustomerMetrics() {
     .toArray();
 
   return metrics ?? { totalCustomers: 0, marketingCustomers: 0, customersWithOrders: 0 };
+}
+
+export async function restoreCustomerOrderCounters(customerId, orderId, { session, total = 0 } = {}) {
+  if (!ObjectId.isValid(String(customerId ?? ""))) return null;
+  const collection = await getCustomersCollection();
+  return collection.findOneAndUpdate(
+    { _id: new ObjectId(String(customerId)), orderIds: { $ne: orderId } },
+    {
+      $addToSet: { orderIds: orderId },
+      $inc: { orderCount: 1, totalSpent: Number(total) },
+      $set: { updatedAt: new Date().toISOString() }
+    },
+    { returnDocument: "after", session }
+  );
 }

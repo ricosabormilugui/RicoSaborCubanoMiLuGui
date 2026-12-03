@@ -1,10 +1,15 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { CanActivateFn, Routes } from '@angular/router';
 import { adminGuard } from './core/guards/admin.guard';
 import { blockAdminFavoritesGuard, customerGuard } from './core/guards/customer.guard';
 import { catalogSeoResolver } from './core/seo/catalog-seo.resolver';
 import { productSeoResolver } from './core/seo/product-seo.resolver';
 import { SeoMetaInput } from './core/services/seo.service';
 import { BRAND_CONFIG } from './core/config/brand.config';
+
+import { ClarityService } from './core/services/clarity.service';
+
+const clarityBoundary: CanActivateFn = (_route, state) => inject(ClarityService).allowNavigation(state.url);
 
 const privateSeo = (title: string, description: string, canonicalPath: string): SeoMetaInput => ({
   title,
@@ -13,7 +18,7 @@ const privateSeo = (title: string, description: string, canonicalPath: string): 
   robots: 'noindex,nofollow'
 });
 
-export const appRoutes: Routes = [
+const routes: Routes = [
   { path: '', loadComponent: () => import('./features/home/home-page.component').then((m) => m.HomePageComponent) },
   {
     path: 'productos',
@@ -105,6 +110,12 @@ export const appRoutes: Routes = [
     data: { seo: privateSeo('Portada · Administración', `Gestión privada de la portada de ${BRAND_CONFIG.name}.`, '/admin/portada') }
   },
   {
+    path: 'admin/cupones',
+    loadComponent: () => import('./features/admin/admin-coupons-page.component').then((m) => m.AdminCouponsPageComponent),
+    canActivate: [adminGuard],
+    data: { seo: privateSeo('Cupones · Administración', `Gestión privada de cupones de ${BRAND_CONFIG.name}.`, '/admin/cupones') }
+  },
+  {
     path: 'admin/pagos',
     loadComponent: () => import('./features/admin/admin-payment-settings-page.component').then((m) => m.AdminPaymentSettingsPageComponent),
     canActivate: [adminGuard],
@@ -159,3 +170,10 @@ export const appRoutes: Routes = [
     }
   }
 ];
+
+export const appRoutes: Routes = routes.map(route => route.redirectTo !== undefined ? route : {
+  ...route,
+  ...(['', 'productos', 'categoria/:category', 'producto/:slug'].includes(route.path ?? '')
+    ? { runGuardsAndResolvers: 'always' as const } : {}),
+  canActivate: [clarityBoundary, ...(route.canActivate ?? [])]
+});

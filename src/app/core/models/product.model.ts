@@ -18,7 +18,7 @@ export interface ProductCustomizationOption {
   price?: number;
 }
 
-export type ProductCustomizationGroupKey = 'themes' | 'colors' | 'sizes' | 'flavors' | 'fillings' | 'toppings' | 'decorations';
+export type ProductCustomizationGroupKey = 'themes' | 'colors' | 'sizes' | 'flavors' | 'fillings' | 'toppings' | 'decorations' | 'extraFilling';
 export type ProductCustomizationSelectionType = 'single' | 'multiple';
 
 export interface ProductCustomizationGroupSettings {
@@ -27,7 +27,14 @@ export interface ProductCustomizationGroupSettings {
   required?: boolean;
 }
 
+export type ExtraFillingConfig = {
+  fillingIds: string[];
+  priceCents?: number;
+  pricesBySize?: Record<string, number>;
+};
+
 export interface ProductCustomizationOptions {
+  extraFilling?: ExtraFillingConfig;
   themes?: ProductCustomizationOption[];
   colors?: ProductCustomizationOption[];
   sizes?: ProductCustomizationOption[];

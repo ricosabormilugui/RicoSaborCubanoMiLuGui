@@ -3,6 +3,8 @@ import {
   buildCanonicalConfigurationId,
   buildCustomizationOptionId,
   getOptionPriceModifier,
+  getExtraFillingGroup,
+  EXTRA_FILLING_GROUP,
   getProductCustomizationGroups,
   isProductCustomizable,
   toMoneyCents
@@ -10,9 +12,10 @@ import {
 import { getProductPreparationNoticeHours } from "./order-preparation.service.js";
 
 export class OrderPricingError extends Error {
-  constructor(message) {
+  constructor(message, code) {
     super(message);
     this.name = "OrderPricingError";
+    if (code) { this.code = code; this.status = 409; }
   }
 }
 
@@ -49,6 +52,13 @@ function matchSelectionOption(selection, group) {
 function canonicalizeSelections(product, incomingSelections) {
   const groups = getProductCustomizationGroups(product);
   const selections = Array.isArray(incomingSelections) ? incomingSelections : [];
+  const sizeGroup = groups.find(group => group.key === "sizes");
+  const sizeSelection = sizeGroup && selections.find(selection => matchSelectionGroup(selection, groups) === sizeGroup);
+  const size = sizeSelection && matchSelectionOption(sizeSelection, sizeGroup);
+  const extra = getExtraFillingGroup(product, size?.id);
+  if (extra) groups.push(extra);
+  const hasExtra = selections.some(selection => selection?.groupKey === EXTRA_FILLING_GROUP.key);
+  if (hasExtra && !extra) throw new OrderPricingError("El relleno extra ya no está disponible para esta tarta y tamaño.", "EXTRA_FILLING_UNAVAILABLE");
   if (!groups.length) {
     if (selections.length) throw new OrderPricingError(`El producto ${product.name} no admite personalizaciones.`);
     return [];
@@ -59,6 +69,7 @@ function canonicalizeSelections(product, incomingSelections) {
     const group = matchSelectionGroup(selection, groups);
     if (!group) throw new OrderPricingError(`Se recibió un grupo de personalización inexistente para ${product.name}.`);
     const option = matchSelectionOption(selection, group);
+    if (!option && group.key === EXTRA_FILLING_GROUP.key) throw new OrderPricingError("El relleno adicional seleccionado ya no está disponible.", "EXTRA_FILLING_UNAVAILABLE");
     if (!option) throw new OrderPricingError(`La opción ${String(selection?.value ?? "").trim() || "indicada"} no existe para ${group.label}.`);
     const groupSelections = byGroup.get(group.key);
     if (groupSelections.some((item) => item.optionId === option.id)) {
@@ -73,7 +84,7 @@ function canonicalizeSelections(product, incomingSelections) {
       optionId: option.id || buildCustomizationOptionId(option.name),
       label: group.label,
       value: option.name,
-      ...(priceModifier > 0 ? { priceModifier } : {})
+      ...(priceModifier > 0 || group.key === EXTRA_FILLING_GROUP.key ? { priceModifier } : {})
     });
   }
 
@@ -85,7 +96,7 @@ function canonicalizeSelections(product, incomingSelections) {
   return groups.flatMap((group) => byGroup.get(group.key));
 }
 
-export async function calculateCanonicalOrderItems(items, { productFinder = findProductById } = {}) {
+export async function calculateCanonicalOrderItems(items, { productFinder = findProductById, verifyExtraFillingPrice = false } = {}) {
   if (!Array.isArray(items) || items.length === 0) throw new OrderPricingError("El pedido no contiene productos.");
   const cache = new Map();
   const canonicalItems = [];
@@ -109,11 +120,22 @@ export async function calculateCanonicalOrderItems(items, { productFinder = find
     const basePriceCents = toMoneyCents(productPrice);
     const extrasCents = customization.reduce((sum, selection) => sum + toMoneyCents(selection.priceModifier), 0);
     const unitPrice = (basePriceCents + extrasCents) / 100;
+    const extra = customization.find(selection => selection.groupKey === EXTRA_FILLING_GROUP.key);
+    if (extra) {
+      extra.totalPriceModifier = toMoneyCents(extra.priceModifier) * quantity / 100;
+      const preview = item.customization.find(selection => selection.groupKey === EXTRA_FILLING_GROUP.key || (!selection.groupKey && normalizedText(selection.label) === normalizedText(EXTRA_FILLING_GROUP.label)));
+      if (verifyExtraFillingPrice && (toMoneyCents(item.unitPrice) !== toMoneyCents(unitPrice) ||
+          toMoneyCents(preview?.priceModifier) !== toMoneyCents(extra.priceModifier))) {
+        throw new OrderPricingError("El precio de la tarta con relleno extra ha cambiado. Revisa y confirma el carrito.", "EXTRA_FILLING_PRICE_CHANGED");
+      }
+    }
     const configurationId = buildCanonicalConfigurationId(customization);
 
     canonicalItems.push({
       productId: configurationId ? `${baseProductId}::${configurationId}` : baseProductId,
       baseProductId,
+      category: product.category,
+      onSale: product.onSale === true,
       configurationId: configurationId || undefined,
       name: String(product.name ?? "Producto"),
       description: String(product.description ?? ""),

@@ -1,24 +1,25 @@
 ﻿import { getUserFriendlyError } from '../../core/utils/user-friendly-error';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { ApiRequestError } from '../../core/utils/api-client';
-import { Component, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { CartService } from '../../core/services/cart.service';
 import {
   CheckoutFormData,
+  CouponQuoteTotals,
   DeliveryQuote,
   DeliveryQuoteReason,
   PaymentMethod
 } from '../../core/models/order.model';
-import { getPaymentInstructions, getPaymentMethodLabel, OrderService } from '../../core/services/order.service';
+import { getPaymentInstructions, getPaymentMethodLabel, ConfirmedCoupon, OrderService, SubmitOrderResponse } from '../../core/services/order.service';
 import { CustomerAuthService } from '../../core/services/customer-auth.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { DeliveryStateService } from '../../core/services/delivery-state.service';
 import { ActiveIdentityService } from '../../core/services/active-identity.service';
 import { CatalogService } from '../../core/services/catalog.service';
-import { CouponDraftService } from '../../core/services/coupon.service';
+import { couponErrorMessage, CouponDraftService } from '../../core/services/coupon.service';
 import { CheckoutDraftService } from '../../core/services/checkout-draft.service';
 import { ShippingQuoteService } from '../../core/services/shipping-quote.service';
 import { PAYMENT_METHOD_META } from '../../core/config/payment.config';
@@ -39,6 +40,8 @@ import {
 } from '../../core/config/shipping.config';
 import { resolveApiBaseUrl } from '../../core/config/api.config';
 import { cartBaseProductId, formatStockConflictMessage } from '../../core/utils/cart-stock';
+import { CouponCapabilitiesService } from '../../core/services/coupon-capabilities.service';
+import { buildClientOrderIntentFingerprint } from '../../core/utils/order-idempotency';
 import { CartLineComponent } from '../../shared/ui/cart-line.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { cartPreparationNoticeHours } from '../../core/utils/order-preparation';
@@ -57,6 +60,29 @@ export class CheckoutPageComponent {
 
   readonly loading = signal(false);
   readonly orderId = signal('');
+  readonly completedExtraFillings = signal<NonNullable<SubmitOrderResponse['extraFillings']>>([]);
+  readonly completedCoupon = signal<ConfirmedCoupon | undefined>(undefined);
+  readonly completedTotal = signal<number | undefined>(undefined);
+  private retryCoupon?: { fingerprint: string; quote: CouponQuoteTotals };
+  readonly couponContext = computed(() => {
+    const draft = this.checkoutDraft.snapshot();
+    const items = this.cart.items();
+    return {
+      items: items.some((item) => item.extraFillingReview) ? [] : items, email: draft.email || this.customerAuth.profile()?.email || '',
+      phone: draft.phoneNumber ? draft.phoneCountryCode + draft.phoneNumber : '', token: this.customerAuth.token()
+    };
+  });
+  private readonly couponCapabilities = inject(CouponCapabilitiesService);
+  readonly checkoutCoupon = computed(() => this.coupon.stateFor(this.couponContext()));
+  readonly couponChangeNotice = signal('');
+  readonly couponIssue = computed(() => {
+    if (!this.coupon.requested()) return '';
+    if (this.couponCapabilities.error()) return 'No pudimos comprobar el cupón.';
+    if (this.couponCapabilities.status() && !this.coupon.accepting()) return 'El cupón no está disponible en este momento.';
+    return this.checkoutCoupon()?.message ?? '';
+  });
+  private lastCouponDiscount?: number;
+
   readonly destination = signal('');
   readonly notificationWarning = signal('');
   readonly emailAlreadyRegistered = signal(false);
@@ -155,9 +181,48 @@ export class CheckoutPageComponent {
       this.persistCheckoutState();
       this.scheduleShippingQuote();
     });
+    effect(() => {
+      this.couponSubtotal();
+      untracked(() => this.scheduleShippingQuote());
+    });
+    this.watchCoupon();
     void this.loadPaymentSettings();
     void this.refreshInventory();
     this.scheduleShippingQuote();
+  }
+
+  private watchCoupon(): void {
+    const refreshVisible = async () => {
+      if (!this.coupon.requested() || this.loading() || this.document.visibilityState !== 'visible') return;
+      await this.couponCapabilities.refresh();
+      if (!this.destroyRef.destroyed && !this.loading()) void this.coupon.refresh(this.couponContext(), true);
+    };
+    void refreshVisible();
+    const interval = setInterval(refreshVisible, 30_000);
+    globalThis.addEventListener?.('focus', refreshVisible);
+    this.destroyRef.onDestroy(() => {
+      clearInterval(interval);
+      globalThis.removeEventListener?.('focus', refreshVisible);
+    });
+
+    effect(onCleanup => {
+      const context = this.couponContext();
+      if (!this.coupon.requested() || !this.coupon.accepting() || this.loading()) return;
+      const timer = setTimeout(() => void this.coupon.refresh(context), 250);
+      onCleanup(() => clearTimeout(timer));
+    });
+    effect(() => {
+      const discount = this.checkoutCoupon()?.quote?.discountCents;
+      if (!this.coupon.requested()) {
+        this.lastCouponDiscount = undefined;
+        this.couponChangeNotice.set('');
+      } else if (discount !== undefined) {
+        if (this.lastCouponDiscount !== undefined && discount !== this.lastCouponDiscount) {
+          this.couponChangeNotice.set('El descuento ha cambiado. Revisa el total antes de confirmar.');
+        }
+        this.lastCouponDiscount = discount;
+      }
+    });
   }
 
   async refreshInventory(): Promise<void> {
@@ -181,7 +246,9 @@ export class CheckoutPageComponent {
       || !this.availablePaymentMethods().length
       || this.shippingQuoteLoading()
       || !this.shippingQuote().available
-      || this.hasBlockingStock();
+      || (this.coupon.requested() && !this.checkoutCoupon()?.quote && !this.retryCoupon)
+      || this.hasBlockingStock()
+      || this.cart.items().some((item) => item.extraFillingReview);
   }
 
   private resetPersonalForm(): void {
@@ -206,9 +273,13 @@ export class CheckoutPageComponent {
       marketingConsent: draft.marketingConsent,
       legalConsent: draft.legalConsent,
       paymentMethod: draft.paymentMethod,
-      couponCode: this.coupon.applied() ? this.coupon.code() : ''
+      couponCode: this.coupon.requested() ? this.coupon.code() : ''
     }, { emitEvent: false });
     this.emailAlreadyRegistered.set(false);
+    this.retryCoupon = undefined;
+    this.completedCoupon.set(undefined);
+    this.completedExtraFillings.set([]);
+    this.completedTotal.set(undefined);
     this.orderId.set('');
     this.destination.set('');
     this.notificationWarning.set('');
@@ -327,7 +398,7 @@ export class CheckoutPageComponent {
     const city = this.form.controls.city.value.trim();
     const province = this.form.controls.province.value.trim();
     const country = this.form.controls.country.value.trim();
-    const subtotal = Number(this.cart.subtotal().toFixed(2));
+    const subtotal = Number(this.couponSubtotal().toFixed(2));
     const key = `${deliveryType}|${address.toLowerCase()}|${postalCode}|${city.toLowerCase()}|${province.toLowerCase()}|${country.toLowerCase()}|${subtotal}`;
     if (key === this.lastShippingQuoteKey || key === this.pendingShippingQuoteKey) return;
     if (this.shippingQuoteTimer) globalThis.clearTimeout(this.shippingQuoteTimer);
@@ -434,13 +505,17 @@ export class CheckoutPageComponent {
     return Boolean(this.paymentExpiresAt()) && this.completedPaymentMethod() !== 'cash';
   }
 
+  couponSubtotal(): number {
+    return (this.coupon.stateFor(this.couponContext())?.quote?.subtotalCents ?? this.cart.subtotal() * 100) / 100;
+  }
+
   couponDiscountPreview(): number {
-    return this.coupon.discount(this.cart.subtotal());
+    return this.coupon.discount(this.couponContext());
   }
 
   orderTotal(): number | null {
-    if (!this.shippingQuote().available) return null;
-    return Number((this.cart.subtotal() - this.couponDiscountPreview() + this.shippingQuote().deliveryFee).toFixed(2));
+    if (!this.shippingQuote().available || (this.coupon.requested() && !this.checkoutCoupon()?.quote)) return null;
+    return Number((this.couponSubtotal() - this.couponDiscountPreview() + this.shippingQuote().deliveryFee).toFixed(2));
   }
 
   requiresAdvancePayment(): boolean {
@@ -658,6 +733,10 @@ export class CheckoutPageComponent {
       return;
     }
 
+    if (this.cart.items().some((item) => item.extraFillingReview)) {
+      this.focusSummary();
+      return;
+    }
     this.updateAddressValidation(this.form.controls.deliveryType.value);
     this.reconcileDeliverySlot();
     this.validateDeliverySelection();
@@ -670,7 +749,13 @@ export class CheckoutPageComponent {
 
     this.sanitizePhoneDigits();
     this.sanitizePostalCode();
-    this.form.controls.couponCode.setValue(this.coupon.applied() ? this.coupon.code() : '', { emitEvent: false });
+    const managedCoupon = this.coupon.requested();
+    if (managedCoupon && !this.coupon.accepting()) {
+      this.notifications.warning('Cupón pendiente', 'Quita el cupón o inténtalo cuando se reanuden las reservas.');
+      this.focusSummary();
+      return;
+    }
+    this.form.controls.couponCode.setValue(managedCoupon ? this.coupon.code() : '', { emitEvent: false });
 
     if (this.paymentSettingsLoading() || this.paymentSettingsError() || !this.availablePaymentMethods().length) {
       this.notifications.warning(
@@ -702,6 +787,22 @@ export class CheckoutPageComponent {
       return;
     }
 
+    const payload = this.orderService.createPayload(this.form.getRawValue() as CheckoutFormData, this.shippingQuote());
+    payload.requiresAdvancePayment = this.requiresAdvancePayment();
+    const fingerprint = buildClientOrderIntentFingerprint(payload);
+    const retry = this.retryCoupon?.fingerprint === fingerprint ? this.retryCoupon : undefined;
+    const context = this.couponContext();
+    const validated = this.coupon.stateFor(context)?.quote;
+    if (managedCoupon && !validated && !retry) {
+      void this.coupon.refresh(context, true);
+      this.focusSummary();
+      return;
+    }
+    const currentQuote = validated && {
+      subtotalCents: validated.subtotalCents, eligibleCents: validated.eligibleCents, discountCents: validated.discountCents
+    };
+    const quote = retry?.quote ?? currentQuote;
+
     this.loading.set(true);
     this.orderId.set('');
     this.destination.set('');
@@ -712,12 +813,14 @@ export class CheckoutPageComponent {
     const historySession = this.notifications.historySession();
     const checkoutSession = this.identity.session();
     try {
-      const payload = this.orderService.createPayload(this.form.getRawValue() as CheckoutFormData, this.shippingQuote());
-      payload.requiresAdvancePayment = this.requiresAdvancePayment();
-      const result = await this.orderService.submitOrder(payload);
+      const result = await this.orderService.submitOrder(payload, { quote });
       if (!this.identity.isCurrent(checkoutSession)) return;
 
       this.completedPaymentMethod.set(payload.paymentMethod);
+      this.completedCoupon.set(result.coupon);
+      this.completedExtraFillings.set(result.extraFillings ?? []);
+      this.completedTotal.set(result.total);
+      this.retryCoupon = undefined;
 
       this.orderId.set(result.orderId);
       this.destination.set(result.destination);
@@ -757,7 +860,22 @@ export class CheckoutPageComponent {
       this.hydrating = false;
     } catch (error) {
       if (!this.identity.isCurrent(checkoutSession)) return;
-      const message = this.applyStockSubmitError(error)
+      const couponErrorCode = error instanceof ApiRequestError ? error.body.code : undefined;
+      const ambiguous = error instanceof ApiRequestError && !couponErrorCode?.startsWith('COUPON_') && (error.kind !== 'http' || error.status >= 500);
+      this.retryCoupon = ambiguous && quote ? { fingerprint, quote } : undefined;
+      if (error instanceof ApiRequestError && error.body.code?.startsWith('COUPON_')) {
+        this.coupon.invalidate();
+        this.couponChangeNotice.set(couponErrorMessage(couponErrorCode) ?? 'El cupón ya no se pudo aplicar. Vuelve al carrito para revisarlo.');
+        void this.coupon.refresh(this.couponContext(), true);
+        this.focusSummary();
+      }
+      if (couponErrorCode?.startsWith('EXTRA_FILLING_')) {
+        this.catalog.invalidate();
+        await this.refreshInventory();
+        if (!this.identity.isCurrent(checkoutSession)) return;
+        this.focusSummary();
+      }
+      const message = couponErrorMessage(couponErrorCode) || this.applyStockSubmitError(error)
         || getUserFriendlyError(error, 'No hemos podido enviar tu pedido. Revisa los datos e inténtalo de nuevo.');
       this.notifications.updateError(id, 'No se pudo enviar el pedido', message, { saveToHistory: true, history: { sessionVersion: historySession, action: { label: 'Revisar pedido', url: '/checkout' } } });
       if (this.stockSubmitError?.()) this.focusSummary();

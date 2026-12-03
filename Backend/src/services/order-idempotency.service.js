@@ -94,7 +94,7 @@ export function buildOrderRequestFingerprint(payload, auth) {
       reference: normalizeText(delivery?.reference, { lower: true })
     },
     notes: normalizeText(payload?.notes),
-    couponCode: normalizeText(payload?.couponCode ?? payload?.coupon?.code, { upper: true }).replace(/\s+/g, ""),
+    couponCode: normalizeText(payload?.couponCode ?? payload?.coupon?.code ?? payload?.promotions?.firstOrderDiscount?.code, { upper: true }).replace(/\s+/g, ""),
     paymentMethod: normalizeText(payload?.payment?.method ?? payload?.paymentMethod, { lower: true }),
     marketingConsent: Boolean(payload?.marketingConsent ?? payload?.customer?.marketingConsent),
     legalConsent: Boolean(payload?.legalConsent)

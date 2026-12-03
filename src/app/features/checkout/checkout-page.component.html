@@ -3,6 +3,17 @@
     <div class="app-alert app-alert-success">
       Pedido recibido como <strong>pendiente de pago</strong>. Número: <strong>{{ orderId() }}</strong>
       <p>{{ selectedPaymentInstructions(orderId()) }}</p>
+      @for (line of completedExtraFillings(); track $index) {
+        <p>{{ line.quantity }} × {{ line.name }} · {{ line.extra.label }}: {{ line.extra.value }}
+          @if (line.extra.totalPriceModifier) { (+{{ line.extra.totalPriceModifier | currency:'EUR' }}) }
+        </p>
+      }
+      @if (completedCoupon(); as saved) {
+        <p>Cupón {{ saved.code }} · Descuento {{ (saved.discountAmount ?? 0) | currency:'EUR' }}
+          @if (saved.snapshot; as snapshot) { · Base elegible {{ snapshot.eligibleCents / 100 | currency:'EUR' }} }
+        </p>
+      }
+      @if (completedTotal() !== undefined) { <p><strong>Total: {{ completedTotal() | currency:'EUR' }}</strong></p> }
       @if (showsPaymentReservation()) {
         <p>Tu pedido está reservado durante {{ paymentReservationHours() }} horas.</p>
         <p>Realiza el pago antes de las {{ paymentDeadlineTime() }} para mantener la reserva.</p>
@@ -299,7 +310,7 @@
         </div>
         <div class="summary-line">
           <span>Subtotal</span>
-          <strong>{{ cart.subtotal() | currency:'EUR' }}</strong>
+          <strong>{{ couponSubtotal() | currency:'EUR' }}</strong>
         </div>
         <div class="summary-line">
           <span>Entrega</span>
@@ -309,11 +320,20 @@
             <strong>—</strong>
           }
         </div>
-        @if (couponDiscountPreview() > 0) {
-          <div class="summary-line discount">
-            <span>Cupón {{ coupon.code() }}</span>
-            <strong>−{{ couponDiscountPreview() | currency:'EUR' }}</strong>
-          </div>
+        @if (coupon.requested()) {
+          @if (checkoutCoupon()?.quote; as quote) {
+            <div class="summary-line">
+              <span>Cupón {{ quote.code }}</span>
+              <strong>−{{ couponDiscountPreview() | currency:'EUR' }}</strong>
+            </div>
+          }
+          @if (couponIssue(); as issue) {
+            <p class="field-error" role="status">{{ issue }} Vuelve al carrito con «Editar pedido» para revisar el cupón.</p>
+          } @else if (couponChangeNotice(); as notice) {
+            <p class="field-error" role="status">{{ notice }}</p>
+          } @else if (!checkoutCoupon()?.quote) {
+            <p class="field-error" role="status">Comprobando el cupón…</p>
+          }
         }
         <div class="summary-total">
           <span>Total</span>

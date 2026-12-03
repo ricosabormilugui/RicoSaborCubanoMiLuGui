@@ -33,6 +33,11 @@ function installStorage() {
   globalThis.removeEventListener = () => {};
 }
 
+let couponQuoteRequest;
+class TestApiRequestError extends Error {
+  constructor(message, body) { super(message); this.body = body; }
+}
+
 function loader() {
   const cache = new Map();
   function load(path) {
@@ -46,7 +51,10 @@ function loader() {
     const require = (name) => {
       if (name === '@angular/core') return angular;
       if (name.endsWith('api.config')) return { resolveApiBaseUrl: () => '/api' };
-      if (name.endsWith('api-client')) return { ApiRequestError: class extends Error {}, requestJson: () => { throw new Error('Unexpected API'); } };
+      if (name.endsWith('api-client')) return { ApiRequestError: TestApiRequestError, requestJson: (url, init) => {
+        if (couponQuoteRequest && url.endsWith('/coupons/validate')) return couponQuoteRequest(init);
+        throw new Error('Unexpected API');
+      } };
       if (name.startsWith('.')) {
         const candidate = resolve(dirname(path), name);
         if (name.endsWith('.json')) {
@@ -326,16 +334,17 @@ test('D: Editar pedido vuelve a /carrito', () => {
   assert.doesNotMatch(checkout, /path: 'checkout\/2'|stepper|paso 2/i);
 });
 
-test('E-F: cupón editable solo en carrito; checkout muestra el ya aplicado', () => {
+test('F03.1: el carrito gestiona el cupón y checkout muestra el desglose', () => {
   const checkout = checkoutView();
   const cartPage = cartView();
-  assert.match(cartPage, /Código de descuento/);
-  assert.match(cartPage, />Aplicar</);
-  assert.match(cartPage, />Quitar</);
-  assert.doesNotMatch(checkout, /Código de descuento/);
-  assert.doesNotMatch(checkout, />Aplicar</);
-  assert.doesNotMatch(checkout, /applyCouponWithFeedback/);
-  assert.match(checkout, /Cupón \{\{ coupon\.code\(\) \}\}/);
+  const control = read('src/app/shared/ui/coupon-entry.component.html');
+  assert.match(cartPage, /<app-coupon-entry/);
+  assert.match(control, /Código de descuento/);
+  assert.match(control, />Aplicar</);
+  assert.match(control, />Quitar</);
+  assert.doesNotMatch(checkout, /<app-coupon-entry|>Aplicar<|>Quitar</);
+  assert.match(checkout, /Cupón {{ quote.code }}/);
+  assert.match(checkout, /Vuelve al carrito con «Editar pedido»/);
   assert.match(checkout, /couponDiscountPreview\(\)/);
 });
 
@@ -364,26 +373,28 @@ test('J-K: empty carrito y checkout', () => {
   assert.match(checkout, /!orderId\(\) && !cart\.items\(\)\.length/);
 });
 
-test('L: estado de cupón, draft y carrito se conserva al navegar', () => {
+test('L: estado de cupón, draft y carrito se conserva al navegar', async () => {
   installStorage();
   const identity = new ActiveIdentityService();
   identity.activate(GUEST_IDENTITY);
-  const coupon = new CouponDraftService(identity);
+  const coupon = new CouponDraftService(identity, { status: angular.signal({ engineEnabled: true, acceptsNew: true }) });
   const draft = new CheckoutDraftService(identity);
   const service = new CartService(identity);
   service.add(product('beer', { price: 10 }), [], 2);
-  coupon.setCode('PRIMER10');
-  assert.equal(coupon.apply().valid, true);
+  coupon.setCode('ACTUAL5');
+  const context = { token: '', email: '', phone: '', items: service.items() };
+  couponQuoteRequest = () => Promise.resolve({ code: 'ACTUAL5', discountCents: 500, subtotalCents: 5000, eligibleCents: 5000 });
+  try { await coupon.applyManaged(context); } finally { couponQuoteRequest = undefined; }
   draft.save({ fullName: 'Ana Pérez', phoneNumber: '600000000' });
-  assert.equal(coupon.code(), 'PRIMER10');
-  assert.equal(coupon.applied(), true);
-  assert.equal(coupon.discount(50), 5);
+  assert.equal(coupon.code(), 'ACTUAL5');
+  assert.equal(coupon.requested(), true);
+  assert.equal(coupon.discount(context), 5);
   assert.equal(draft.snapshot().fullName, 'Ana Pérez');
   assert.equal(service.items()[0].quantity, 2);
   const checkout = checkoutView();
   assert.match(checkout, /persistCheckoutState\(\)/);
   assert.match(checkout, /checkoutDraft\.save/);
-  assert.match(checkout, /coupon\.applied\(\)/);
+  assert.match(checkout, /coupon\.requested\(\)/);
   assert.match(read('src/app/core/services/customer-auth.service.ts'), /adoptGuestCoupon\(\)/);
   assert.match(read('src/app/core/services/customer-auth.service.ts'), /adoptGuestDraft\(\)/);
 });
@@ -479,4 +490,76 @@ test('W-Y: reserva de pago en confirmación, admin y catálogo', () => {
   assert.match(admin, /pago no recibido dentro del plazo/);
   assert.match(catalog, /invalidate\(\): void/);
   assert.match(catalog, /refreshAvailability/);
+});
+
+
+test('cotización gestionada deduplica peticiones y descarta importes al cambiar cantidad o identidad', async () => {
+  installStorage();
+  const identity = new ActiveIdentityService();
+  identity.activate(GUEST_IDENTITY);
+  const coupon = new CouponDraftService(identity, { status: angular.signal({ engineEnabled: true, acceptsNew: true }) });
+  const calls = [];
+  couponQuoteRequest = init => new Promise(resolve => calls.push({ init, resolve }));
+  try {
+    coupon.setCode('volver5');
+    const context = { token: '', email: 'guest@example.test', phone: '', items: [{ productId: 'item', unitPrice: 20, quantity: 1 }] };
+    const first = coupon.applyManaged(context);
+    assert.equal(calls.length, 1);
+    assert.equal(JSON.parse(calls[0].init.body).claimToken, undefined);
+    assert.deepEqual(JSON.parse(calls[0].init.body).items, [{ baseProductId: 'item', quantity: 1 }]);
+    const same = coupon.refresh(context, true);
+    assert.equal(calls.length, 1);
+    const changed = { ...context, items: [{ ...context.items[0], quantity: 2 }] };
+    const second = coupon.refresh(changed);
+    assert.equal(calls[0].init.signal.aborted, true);
+    calls[1].resolve({ code: 'VOLVER5', discountCents: 200, subtotalCents: 4000, eligibleCents: 4000 });
+    await second;
+    calls[0].resolve({ code: 'VOLVER5', discountCents: 100, subtotalCents: 2000, eligibleCents: 2000 });
+    await Promise.all([first, same]);
+    assert.equal(coupon.discount(changed), 2);
+    assert.equal(coupon.discount(context), 0);
+    identity.activate({ type: 'user', userId: 'buyer' });
+    coupon.adoptGuestCoupon();
+    assert.equal(coupon.code(), 'VOLVER5');
+    assert.equal(coupon.discount(changed), 0);
+    coupon.clear();
+    assert.equal(coupon.code(), '');
+  } finally {
+    couponQuoteRequest = undefined;
+    coupon.ngOnDestroy();
+  }
+});
+
+test('F03.1: la revalidación de un cupón caducado conserva la intención para resolverla en el carrito', async () => {
+  const identity = new ActiveIdentityService();
+  identity.activate(GUEST_IDENTITY);
+  const capabilities = { status: angular.signal({ engineEnabled: true, acceptsNew: true }) };
+  const draft = new CouponDraftService(identity, capabilities);
+  const context = { items: [{ productId: 'tarta', unitPrice: 26, quantity: 1 }], email: '', phone: '', token: '' };
+  try {
+    draft.clear();
+    draft.setCode('TARTA5');
+    couponQuoteRequest = () => Promise.resolve({ code: 'TARTA5', subtotalCents: 2600, eligibleCents: 2600, discountCents: 500 });
+    await draft.applyManaged(context);
+    const restored = new CouponDraftService(identity, capabilities);
+    try {
+      assert.equal(restored.requested(), true);
+      assert.equal(restored.code(), 'TARTA5');
+      await restored.refresh(context);
+      assert.equal(restored.discount(context), 5);
+      couponQuoteRequest = () => Promise.reject(new TestApiRequestError('Cupón caducado.', { code: 'COUPON_INVALID' }));
+      await restored.refresh(context, true);
+      assert.equal(restored.stateFor(context).quote, undefined);
+      assert.equal(restored.stateFor(context).message, 'Cupón caducado.');
+      assert.equal(restored.requested(), true);
+      restored.clear();
+      assert.equal(restored.requested(), false);
+    } finally {
+      restored.ngOnDestroy();
+    }
+  } finally {
+    couponQuoteRequest = undefined;
+    draft.clear();
+    draft.ngOnDestroy();
+  }
 });

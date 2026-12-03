@@ -123,6 +123,7 @@ export async function createProduct(payload) {
     slug: await uniqueSlugFor(collection, payload.name),
     description: payload.description ?? "",
     price: payload.price,
+    ...(payload.onSale !== undefined ? { onSale: payload.onSale } : {}),
     category: payload.category,
     imageUrl: payload.imageUrl ?? "",
     images: payload.images ?? [],
@@ -166,6 +167,7 @@ export async function updateProduct(id, payload) {
     ...(payload.name !== undefined ? { name: payload.name } : {}),
     ...(payload.description !== undefined ? { description: payload.description } : {}),
     ...(payload.price !== undefined ? { price: payload.price } : {}),
+    ...(payload.onSale !== undefined ? { onSale: payload.onSale } : {}),
     ...(payload.category !== undefined ? { category: payload.category } : {}),
     ...(payload.imageUrl !== undefined ? { imageUrl: payload.imageUrl } : {}),
     ...(payload.images !== undefined ? { images: payload.images } : {}),
@@ -268,13 +270,14 @@ export async function applyOrderStockAdjustments(items = [], { session, collecti
 export async function restoreOrderStockAdjustments(items = [], { session, collection: providedCollection } = {}) {
   const collection = providedCollection ?? await getProductsCollection();
 
+  const restored = [];
   for (const { productId, quantity } of groupOrderStockRequirements(items)) {
     const objectId = new ObjectId(productId);
     const now = new Date().toISOString();
     const existing = await collection.findOne({ _id: objectId }, { session });
     if (!existing || existing.trackStock !== true) continue;
 
-    await collection.findOneAndUpdate(
+    const updated = await collection.findOneAndUpdate(
       { _id: objectId, trackStock: true },
       [
         { $set: { stock: { $add: [{ $ifNull: ["$stock", 0] }, quantity] }, updatedAt: now } },
@@ -282,5 +285,7 @@ export async function restoreOrderStockAdjustments(items = [], { session, collec
       ],
       { returnDocument: "after", session }
     );
+    if (updated) restored.push({ productId, quantity });
   }
+  return restored;
 }

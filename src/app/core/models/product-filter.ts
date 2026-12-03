@@ -6,7 +6,7 @@ export interface ProductFilters {
   category?: string | null;
 }
 
-function normalizeSearchValue(value: unknown): string {
+export function normalizeSearchValue(value: unknown): string {
   return String(value ?? '')
     .trim()
     .toLowerCase()

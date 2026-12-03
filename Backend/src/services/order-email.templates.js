@@ -8,6 +8,7 @@ import {
 import { joinPublicAssetUrl } from "../config/site.config.js";
 import { logger } from "../lib/logger.js";
 import {
+  formatPaymentDeadline,
   formatPaymentDeadlineTime,
   shouldShowPaymentDeadline
 } from "./order-payment-reservation.service.js";
@@ -179,18 +180,21 @@ function getShippingCost(order) {
 }
 
 function getDiscountAmount(order) {
+  if (order?.couponSnapshot) return moneyNumber(order.couponSnapshot.discountCents) / 100;
   return moneyNumber(order?.discountAmount ?? order?.promotions?.firstOrderDiscount?.discountAmount);
 }
 
 function getCouponCode(order) {
-  return String(order?.couponCode ?? order?.promotions?.firstOrderDiscount?.code ?? "").trim().toUpperCase();
+  return String(order?.couponSnapshot?.code ?? order?.couponCode ?? order?.promotions?.firstOrderDiscount?.code ?? "").trim().toUpperCase();
 }
 
 function getDiscountLabel(order) {
   const amount = getDiscountAmount(order);
   if (amount <= 0) return "";
   const code = getCouponCode(order) || "Cupón";
-  const percent = moneyNumber(order?.discountPercent ?? order?.promotions?.firstOrderDiscount?.percent);
+  const percent = order?.couponSnapshot
+    ? (order.couponSnapshot.type === "percent" ? order.couponSnapshot.value / 100 : 0)
+    : moneyNumber(order?.discountPercent ?? order?.promotions?.firstOrderDiscount?.percent);
   return `${code}${percent ? ` (${percent}%)` : ""}`;
 }
 
@@ -224,11 +228,13 @@ function customizationLines(item) {
     const label = String(selection?.label ?? "Opción").trim() || "Opción";
     const value = String(selection?.value ?? "").trim();
     const modifier = moneyNumber(selection?.priceModifier ?? selection?.price);
+    const total = selection?.groupKey === "extraFilling" && item.quantity > 1
+      ? moneyNumber(selection.totalPriceModifier) : 0;
     return {
       label,
       value,
       modifier,
-      text: `${label}: ${value}${modifier > 0 ? ` (+${formatCurrency(modifier)})` : ""}`
+      text: `${label}: ${value}${modifier > 0 ? ` (+${formatCurrency(modifier)}${total > 0 ? ` por unidad · +${formatCurrency(total)} total` : ""})` : ""}`
     };
   });
 }
@@ -284,6 +290,7 @@ function summaryRows(order) {
     { label: shippingLabel, value: formatCurrency(getShippingCost(order)) }
   ];
   if (discount > 0) {
+    if (order?.couponSnapshot) rows.push({ label: "Base elegible del cupón", value: formatCurrency(order.couponSnapshot.eligibleCents / 100) });
     rows.push({ label: `Descuento ${getDiscountLabel(order)}`.trim(), value: `-${formatCurrency(discount)}` });
   }
   rows.push({ label: "TOTAL", value: formatCurrency(getTotal(order)), total: true });
@@ -683,7 +690,7 @@ export function buildAdminOrderEmail(order, options = {}) {
   return { subject: getAdminOrderSubject(order), html, text };
 }
 
-export function buildOrderStatusEmail(order, { status, statusNote } = {}, options = {}) {
+export function buildOrderStatusEmail(order, { status, statusNote, recovery } = {}, options = {}) {
   const resolvedStatus = status ?? order?.status;
   const customerName = order?.customer?.fullName ?? "cliente";
   const statusLabel = mapOrderStatusLabel(resolvedStatus);
@@ -691,6 +698,12 @@ export function buildOrderStatusEmail(order, { status, statusNote } = {}, option
   const expiredCopy = order?.cancellationReason === "payment_expired"
     ? "El pedido se canceló automáticamente porque no recibimos el pago dentro del plazo."
     : "";
+  const newDeadline = recovery && order.paymentExpiresAt ? formatPaymentDeadline(order.paymentExpiresAt) : "";
+  const recoveryCopy = recovery ? [
+    `Importe original: ${formatCurrency(order.total)}.`,
+    newDeadline ? `Nuevo plazo de pago: ${newDeadline}.` : "",
+    newDeadline ? getPaymentInstructions(order, options) : ""
+  ].filter(Boolean).join(" ") : "";
   const html = wrapEmail({
     env: options.env,
     orderId: order?.orderId,
@@ -702,6 +715,7 @@ export function buildOrderStatusEmail(order, { status, statusNote } = {}, option
       <p style="margin:0 0 16px;">El estado de tu pedido es: <strong>${escapeHtml(statusLabel)}</strong>.</p>
       ${expiredCopy ? `<p style="margin:0 0 16px;">${escapeHtml(expiredCopy)}</p>` : ""}
       ${buildFulfillmentHtml(order)}
+      ${recoveryCopy ? `<p>${escapeHtml(recoveryCopy)}</p>` : ""}
       ${note ? `<p style="margin:16px 0 0;"><strong>Nota:</strong> ${escapeHtml(note)}</p>` : ""}
       <p style="margin:18px 0 0;font-size:13px;color:${EMAIL_THEME.muted};">Gracias por confiar en ${escapeHtml(BRAND_CONFIG.name)}.</p>
     `
@@ -712,13 +726,14 @@ export function buildOrderStatusEmail(order, { status, statusNote } = {}, option
     `El estado de tu pedido ${order?.orderId ?? ""} es: ${statusLabel}.`,
     expiredCopy,
     buildFulfillmentText(order),
+    recoveryCopy,
     note ? `Nota: ${note}` : "",
     `Gracias por confiar en ${BRAND_CONFIG.name}.`,
     "",
     buildEmailFooterText({ orderId: order?.orderId })
   ].filter(Boolean).join("\n");
 
-  return { subject: getOrderStatusSubject(order, resolvedStatus), html, text };
+  return { subject: recovery ? `Pedido recuperado · ${order.orderId}` : getOrderStatusSubject(order, resolvedStatus), html, text };
 }
 
 export function buildPasswordResetEmail({ fullName, resetUrl, expiresInMinutes } = {}, options = {}) {

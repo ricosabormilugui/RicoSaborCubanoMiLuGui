@@ -1,3 +1,4 @@
+import { ClarityService } from './core/services/clarity.service';
 import { getUserFriendlyError } from './core/utils/user-friendly-error';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { Component, HostListener, computed, inject, signal, viewChild } from '@angular/core';
@@ -55,12 +56,12 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
           </div>
 
           <div class="nav-right">
-            @defer (on immediate) { <app-notification-bell /> }
+            @defer (on immediate) { <app-notification-bell data-clarity-mask="True" /> }
             <button class="icon-btn mobile-only" type="button" (click)="openSearch()" aria-label="Buscar" title="Buscar">
               <app-icon name="search" />
             </button>
 
-            <app-account-menu (opened)="onAccountMenuOpened()" />
+            <app-account-menu data-clarity-mask="True" (opened)="onAccountMenuOpened()" />
 
             <button class="icon-btn cart-box" type="button" appCartFlyTarget data-cart-target (click)="openCart()" aria-label="Carrito" title="Carrito">
               <app-icon name="cart" />
@@ -84,7 +85,7 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
         </div>
       </header>
 
-      <aside id="site-menu" class="side-menu" [class.open]="menuOpen()" role="dialog" aria-modal="true" aria-label="Menú principal" [attr.inert]="menuOpen() ? null : ''" [attr.aria-hidden]="!menuOpen()" (keydown)="trapMenuFocus($event)">
+      <aside id="site-menu" class="side-menu" data-clarity-mask="True" [class.open]="menuOpen()" role="dialog" aria-modal="true" aria-label="Menú principal" [attr.inert]="menuOpen() ? null : ''" [attr.aria-hidden]="!menuOpen()" (keydown)="trapMenuFocus($event)">
         <div class="menu-header">
           <app-icon name="user" [size]="18" />
           <span>{{ customerAuth.profile()?.email ?? 'Invitado' }}</span>
@@ -118,7 +119,7 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
 
       <div class="overlay" *ngIf="menuOpen()" (click)="closeMenu()"></div>
 
-      <section class="search-modal" *ngIf="searchOpen()" role="dialog" aria-modal="true" aria-labelledby="app-search-title" (keydown)="trapSearchFocus($event)">
+      <section class="search-modal" data-clarity-mask="True" *ngIf="searchOpen()" role="dialog" aria-modal="true" aria-labelledby="app-search-title" (keydown)="trapSearchFocus($event)">
         <div class="search-card card">
           <div class="search-head">
             <h2 id="app-search-title">Buscar productos</h2>
@@ -149,11 +150,11 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
         <div class="container footer-grid" *ngIf="isHome()">
           <div>
             <p class="eyebrow">Newsletter</p>
-            <h2>10% descuento en tu primer pedido</h2>
+            <h2>Novedades y promociones</h2>
             <p class="footer-copy">Suscríbete para recibir promociones de {{ brand.name }}. Guardaremos tu consentimiento y evitaremos duplicados por email.</p>
           </div>
 
-          <form class="newsletter-form" (submit)="submitNewsletter($event)">
+          <form class="newsletter-form" data-clarity-mask="True" (submit)="submitNewsletter($event)">
             <div class="newsletter-email-row">
               <label>
                 Email
@@ -167,7 +168,7 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
                   placeholder="tu@email.com" />
               </label>
               <button class="btn btn-primary" type="submit" [disabled]="newsletterLoading()">
-                {{ newsletterLoading() ? 'Guardando...' : 'Activar cupón' }}
+                {{ newsletterLoading() ? 'Guardando...' : 'Suscribirme' }}
                 <app-icon *ngIf="!newsletterLoading()" name="arrow" [size]="16" />
               </button>
             </div>
@@ -199,7 +200,7 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
           </a>
           <nav class="legal-footer" aria-label="Enlaces legales">
             <a *ngFor="let link of legalLinks" [routerLink]="['/legal', link.slug]">{{ link.title }}</a>
-            <button type="button" (click)="resetCookieConsent()">Configurar cookies</button>
+            <button type="button" (click)="openCookiePreferences()">Configurar cookies</button>
           </nav>
           <a class="whatsapp-link" [href]="whatsappUrl" target="_blank" rel="noopener noreferrer">
             <app-icon name="whatsapp" [size]="18" />
@@ -209,8 +210,8 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
       </footer>
 
       <app-cookie-banner />
-      <app-notifications />
-      @defer (on immediate) { <app-confirm-dialog /> }
+      <app-notifications data-clarity-mask="True" />
+      @defer (on immediate) { <app-confirm-dialog data-clarity-mask="True" /> }
     </div>
   `,
   styles: [
@@ -287,6 +288,7 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
 })
 export class AppComponent {
   private readonly router = inject(Router);
+  private readonly clarity = inject(ClarityService);
   private readonly notifications = inject(NotificationService);
   private readonly themeService = inject(ThemeService);
   private readonly productCategories = inject(ProductCategoryService);
@@ -370,8 +372,8 @@ export class AppComponent {
     try {
       const result = await this.newsletterService.subscribe(email, true);
       const message = result.duplicated
-        ? 'Este email ya estaba suscrito. Mantienes tu cupón si aplica.'
-        : 'Suscripción guardada. Cupón registrado para validación manual.';
+        ? 'Este email ya estaba suscrito.'
+        : 'Suscripción guardada.';
       this.notifications.success('Newsletter', message);
       this.newsletterEmail.set('');
       this.newsletterConsent.set(false);
@@ -487,10 +489,15 @@ export class AppComponent {
   }
 
   openCatalogFromSearch(product?: Product): void {
-    const query = product?.name ?? this.searchQuery().trim();
+    const query = this.searchQuery().trim();
+    if (query) {
+      this.clarity.recordSearch(query, this.catalog.products().filter(item => matchesProductSearch(item, query)), this.productCategories.categories());
+    }
+    if (product) this.clarity.recordSearchSelection(product);
     this.searchOpen.set(false);
     this.searchQuery.set('');
-    void this.router.navigate(['/productos'], { queryParams: query ? { q: query } : {} });
+    this.catalog.stageCatalogSearch(product?.name ?? query);
+    void this.router.navigate(['/productos'], { onSameUrlNavigation: 'reload' });
   }
 
   openCart(): void {
@@ -510,9 +517,8 @@ export class AppComponent {
     void this.router.navigateByUrl('/contacto');
   }
 
-  resetCookieConsent(): void {
-    this.cookieConsent.reset();
-    this.notifications.info('Cookies', 'Puedes volver a configurar tus preferencias.');
+  openCookiePreferences(): void {
+    this.cookieConsent.openPreferences();
   }
 
   toggleTheme(): void {

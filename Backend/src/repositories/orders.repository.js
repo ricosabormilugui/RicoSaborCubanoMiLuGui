@@ -1,7 +1,10 @@
+import { hasLegacyCoupon } from "../config/coupons.config.js";
+import { changeRedemption, couponRedemptions, lockCouponLifecycle } from "./coupons.repository.js";
+import { acceptsPaidCount, countPaidOrders, couponEligibility, couponEngineEnabled, rememberPaidOrder, revokeOrderRewards, rewardCompletedOrder } from "../services/coupons.service.js";
 import { ensureIndexes, getCollection, runMongoTransaction } from "../lib/mongo.js";
 import { prepareNotifications } from "./notifications.repository.js";
 import { notifyOrderOwner } from "../services/user-notification.service.js";
-import { VOID_ORDER_STATUSES, voidOrderAndReleaseInventory } from "../services/order-inventory.service.js";
+import { VOID_ORDER_STATUSES, voidOrderAndReleaseInventory, wasOrderPaid } from "../services/order-inventory.service.js";
 import { logger } from "../lib/logger.js";
 
 function getOrdersCollectionName() {
@@ -95,60 +98,6 @@ export async function listOrdersForCustomer({ userId, email, limit = 100 } = {})
     .toArray();
 }
 
-export async function findPreviousValidOrderForCustomer({ email, phone, customerId } = {}, { session } = {}) {
-  const collection = await getOrdersCollection();
-  const normalizedEmail = String(email ?? "").trim().toLowerCase();
-  const normalizedPhone = String(phone ?? "").replace(/\D/g, "").trim();
-  const clauses = [];
-
-  if (normalizedEmail) clauses.push({ customerEmailNormalized: normalizedEmail });
-  if (normalizedEmail) clauses.push({ "customer.email": normalizedEmail });
-  if (normalizedPhone) clauses.push({ "customer.phone": normalizedPhone });
-  if (customerId) clauses.push({ customerId: String(customerId) });
-
-  if (!clauses.length) return null;
-
-  return collection.findOne({
-    $or: clauses,
-    status: { $nin: ["cancelado", "anulado"] }
-  }, { session });
-}
-
-export async function findCouponRedemption({ code, email, phone, customerId } = {}, { session } = {}) {
-  const collection = await getOrdersCollection();
-  const normalizedCode = String(code ?? "").trim().toUpperCase();
-  const normalizedEmail = String(email ?? "").trim().toLowerCase();
-  const normalizedPhone = String(phone ?? "").replace(/\D/g, "").trim();
-  const clauses = [];
-
-  if (!normalizedCode) return null;
-  if (normalizedEmail) clauses.push({ customerEmailNormalized: normalizedEmail });
-  if (normalizedEmail) clauses.push({ "customer.email": normalizedEmail });
-  if (normalizedPhone) clauses.push({ "customer.phone": normalizedPhone });
-  if (customerId) clauses.push({ customerId: String(customerId) });
-
-  if (!clauses.length) return null;
-
-  return collection.findOne({
-    $and: [
-      {
-        $or: [
-          { couponCode: normalizedCode },
-          { "promotions.firstOrderDiscount.code": normalizedCode }
-        ]
-      },
-      {
-        $or: [
-          { discountAmount: { $gt: 0 } },
-          { "promotions.firstOrderDiscount.status": "used" }
-        ]
-      },
-      { status: { $nin: ["cancelado", "anulado"] } },
-      { $or: clauses }
-    ]
-  }, { session });
-}
-
 export async function findOrderById(orderId) {
   const collection = await getOrdersCollection();
   return collection.findOne({ orderId });
@@ -208,9 +157,14 @@ export async function updateOrderStatus(orderId, nextStatus, metadata = {}, {
   }
 
   return runTransaction(async session => {
+    const reward = couponEngineEnabled() && nextStatus === "entregado";
+    if (reward) await lockCouponLifecycle(session);
     const now = new Date().toISOString();
     const result = await collection.findOneAndUpdate(
-      { orderId, status: { $ne: nextStatus } },
+      {
+        orderId, status: { $ne: nextStatus },
+        $nor: [{ status: "cancelado", $or: [{ cancellationReason: "payment_expired" }, { inventoryReleaseReason: "payment_expired" }, { updatedBy: "scheduler", paymentExpiredAt: { $type: "string" } }] }]
+      },
       {
         $set: {
           status: nextStatus,
@@ -229,6 +183,7 @@ export async function updateOrderStatus(orderId, nextStatus, metadata = {}, {
       { returnDocument: "after", session }
     );
 
+    if (result && reward) await rewardCompletedOrder(result, session);
     if (result) await notificationWriter(result, { session });
     return result;
   });
@@ -264,6 +219,15 @@ export async function deleteOrderById(orderId) {
     runTransaction: runMongoTransaction,
     updatedBy: "admin"
   });
+  if (couponEngineEnabled()) {
+    return runMongoTransaction(async (session) => {
+      await lockCouponLifecycle(session);
+      const existing = await collection.findOne({ orderId }, { session });
+      if (wasOrderPaid(existing)) await rememberPaidOrder(existing, session);
+      const deleted = await collection.deleteOne({ orderId }, { session });
+      return deleted.deletedCount > 0;
+    });
+  }
   const result = await collection.deleteOne({ orderId });
   return result.deletedCount > 0;
 }
@@ -281,6 +245,8 @@ export async function confirmOrderPayment(orderId, paymentUpdate = {}, metadata 
   const collection = await getOrdersCollection();
   const nowIso = now.toISOString();
   return runMongoTransaction(async (session) => {
+    const managedCoupons = couponEngineEnabled();
+    if (managedCoupons) await lockCouponLifecycle(session);
     const result = await collection.findOneAndUpdate(
       {
         orderId,
@@ -313,6 +279,19 @@ export async function confirmOrderPayment(orderId, paymentUpdate = {}, metadata 
       },
       { returnDocument: "after", session }
     );
+    if (result && paymentUpdate.status === "paid") {
+      if (managedCoupons || result.couponSnapshot || result.lastRecovery?.couponRedemption || hasLegacyCoupon(result)) {
+        const redemptions = await couponRedemptions();
+        const redemption = await redemptions.findOne({ _id: orderId, state: "reserved" }, { session });
+        if ((!redemption && (result.couponSnapshot || result.lastRecovery?.couponRedemption)) || (redemption && !redemption.migration && ["first", "second"].includes(couponEligibility(redemption.snapshot)) &&
+          !acceptsPaidCount(couponEligibility(redemption.snapshot), await countPaidOrders(redemption.aliases, session, orderId)))) {
+          throw new PaymentNotConfirmableError("La reserva del cupón ya no permite confirmar el pago.");
+        }
+        if (redemption) await changeRedemption(orderId, "consumed", session);
+      }
+      if (managedCoupons || result.couponSnapshot || result.lastRecovery) await rememberPaidOrder(result, session);
+      if (managedCoupons) await rewardCompletedOrder(result, session);
+    }
     if (result) {
       logger.info("order.payment.confirmed", { orderId });
     }
@@ -326,8 +305,8 @@ export async function updateOrderPayment(orderId, paymentUpdate = {}, metadata =
   }
   const collection = await getOrdersCollection();
   const now = new Date().toISOString();
-  const result = await collection.findOneAndUpdate(
-    { orderId },
+  const update = (session) => collection.findOneAndUpdate(
+    { orderId, $nor: [{ status: "cancelado", $or: [{ cancellationReason: "payment_expired" }, { inventoryReleaseReason: "payment_expired" }, { updatedBy: "scheduler", paymentExpiredAt: { $type: "string" } }] }] },
     {
       $set: {
         "payment.status": paymentUpdate.status,
@@ -338,10 +317,17 @@ export async function updateOrderPayment(orderId, paymentUpdate = {}, metadata =
         updatedAt: now
       }
     },
-    { returnDocument: "after" }
+    { returnDocument: "after", session }
   );
 
-  return result;
+  if (!couponEngineEnabled() || !["cancelled", "refunded"].includes(paymentUpdate.status)) return update();
+
+  return runMongoTransaction(async (session) => {
+    await lockCouponLifecycle(session);
+    const order = await update(session);
+    if (order) await revokeOrderRewards(orderId, now, session);
+    return order;
+  });
 }
 
 export async function listExpiredPendingPaymentOrders({ now = new Date(), limit = 50 } = {}) {

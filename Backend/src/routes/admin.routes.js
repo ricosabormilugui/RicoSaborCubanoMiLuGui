@@ -1,3 +1,4 @@
+import { previewRecoveryForAdmin, recoverOrderForAdmin } from "../controllers/order-recovery.controller.js";
 import { Router } from "express";
 import {
   listOrdersForAdmin,
@@ -28,9 +29,20 @@ import {
   updateCategoryForAdmin
 } from "../controllers/categories.controller.js";
 
+import { archiveCoupon, couponHistory, couponSummary, createCoupon, createCouponAssignment, listCustomerCouponOptions, listCustomerCouponSummary, listCouponAssignments, listCoupons, updateCoupon } from "../controllers/coupons.controller.js";
+
 const router = Router();
 
 router.use(requireAdmin);
+
+router.get("/coupons", listCoupons);
+router.get("/coupons/summary", couponSummary);
+router.get("/coupons/:code/redemptions", couponHistory);
+router.get("/coupons/:code/assignments", listCouponAssignments);
+router.post("/coupons/:code/assignments", createCouponAssignment);
+router.post("/coupons", createCoupon);
+router.put("/coupons/:code", updateCoupon);
+router.delete("/coupons/:code", archiveCoupon);
 
 router.get("/dashboard", getDashboardForAdmin);
 router.get("/home", getHomeContentForAdmin);
@@ -38,6 +50,8 @@ router.put("/home", updateHomeContentForAdmin);
 router.get("/payment-settings", getPaymentSettingsForAdmin);
 router.put("/payment-settings", updatePaymentSettingsForAdmin);
 router.get("/orders", listOrdersForAdmin);
+router.get("/orders/:orderId/recovery", previewRecoveryForAdmin);
+router.post("/orders/:orderId/recovery", recoverOrderForAdmin);
 router.patch("/orders/:orderId/status", updateOrderStatusForAdmin);
 router.patch("/orders/:orderId/payment", updateOrderPaymentForAdmin);
 router.delete("/orders/:orderId", deleteOrderForAdmin);
@@ -51,6 +65,8 @@ router.put("/categories/:id", updateCategoryForAdmin);
 router.delete("/categories/:id", deleteCategoryForAdmin);
 router.get("/contacts", listContactsForAdmin);
 router.get("/customers", listCustomersForAdmin);
+router.get("/customers/:customerId/coupons/options", listCustomerCouponOptions);
+router.get("/customers/:customerId/coupons", listCustomerCouponSummary);
 router.get("/contacts/:id", getContactForAdmin);
 router.post("/contacts/:id/reply", replyContactForAdmin);
 

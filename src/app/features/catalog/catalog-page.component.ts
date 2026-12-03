@@ -1,7 +1,9 @@
-import { CommonModule, DOCUMENT } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ClarityService } from '../../core/services/clarity.service';
+import { CommonModule, DOCUMENT, Location } from '@angular/common';
 import { Component, HostListener, OnDestroy, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 import { CartService } from '../../core/services/cart.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { NotificationService } from '../../core/services/notification.service';
@@ -27,6 +29,9 @@ type CatalogSort = 'featured' | 'price-asc' | 'price-desc' | 'name-asc';
   styleUrls: ['./catalog-page.component.css', '../../shared/ui/product-collection.css']
 })
 export class CatalogPageComponent implements OnDestroy {
+  private readonly clarity = inject(ClarityService);
+  private readonly location = inject(Location);
+  private lastReportedQuery = '';
   private readonly document = inject(DOCUMENT);
   private previousBodyOverflow = '';
 
@@ -96,7 +101,8 @@ export class CatalogPageComponent implements OnDestroy {
       }
     });
     this.route.queryParamMap.subscribe((params) => {
-      this.query.set((params.get('q') ?? '').trim());
+      const state = this.location.getState() as { catalogQuery?: string };
+      this.query.set((params.get('q') ?? state.catalogQuery ?? '').trim());
       this.minPrice.set(normalizePriceFilter(params.get('minPrice') ?? params.get('min')));
       this.maxPrice.set(normalizePriceFilter(params.get('maxPrice') ?? params.get('max')));
       this.sortBy.set(normalizeSort(params.get('sort')));
@@ -105,13 +111,35 @@ export class CatalogPageComponent implements OnDestroy {
       }
     });
 
+    this.router.events.pipe(takeUntilDestroyed()).subscribe(event => {
+      if (!(event instanceof NavigationEnd) || event.urlAfterRedirects.split(/[?#]/)[0] !== '/productos') return;
+      const pending = this.catalog.takeCatalogSearch();
+      if (pending !== null) {
+        this.setQuery(pending);
+        this.lastReportedQuery = pending.trim();
+      }
+    });
     effect(() => this.updateSeo());
   }
 
   setQuery(value: string): void {
     const normalized = value ?? '';
+    if (this.query() !== normalized) this.lastReportedQuery = '';
     this.query.set(normalized);
-    this.updateSearchParam(normalized);
+    this.location.replaceState(this.router.url, '', { ...this.location.getState() as object, catalogQuery: normalized });
+  }
+
+  reportSearch(): void {
+    const query = this.query().trim();
+    if (!query || query === this.lastReportedQuery || this.isInitialLoading()) return;
+    this.lastReportedQuery = query;
+    this.clarity.recordSearch(query, this.filteredProducts(), this.productCategories.categories());
+  }
+
+  reportSearchSelection(event: MouseEvent, product: Product): void {
+    if (!this.query().trim() || !(event.target instanceof Element) || !event.target.closest('a[href]')) return;
+    this.reportSearch();
+    this.clarity.recordSearchSelection(product);
   }
 
   setCategory(value: string): void {
@@ -265,10 +293,6 @@ export class CatalogPageComponent implements OnDestroy {
     return isProductCustomizable(product);
   }
 
-  private updateSearchParam(_value: string): void {
-    this.updateCatalogParams();
-  }
-
   private updateCategoryParam(_value: string): void {
     this.updateCatalogParams();
   }
@@ -276,12 +300,12 @@ export class CatalogPageComponent implements OnDestroy {
   private updateCatalogParams(): void {
     void this.router.navigate(['/productos'], {
       queryParams: {
-        ...(this.query().trim() ? { q: this.query().trim() } : {}),
         ...(this.category() ? { category: this.category() } : {}),
         ...(this.minPrice() ? { minPrice: this.minPrice() } : {}),
         ...(this.maxPrice() ? { maxPrice: this.maxPrice() } : {}),
         ...(this.sortBy() !== 'featured' ? { sort: this.sortBy() } : {})
       },
+      state: { catalogQuery: this.query() },
       replaceUrl: true
     });
   }

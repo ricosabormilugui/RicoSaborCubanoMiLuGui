@@ -28,6 +28,7 @@
       <a routerLink="/admin/cocina">Cocina</a>
       <a routerLink="/admin/contactos">Contactos</a>
       <a routerLink="/admin/portada">Portada</a>
+      <a routerLink="/admin/cupones">Cupones</a>
       <a routerLink="/admin/pagos">Pagos</a>
       <button type="button" (click)="loadProducts()" [disabled]="loading()">{{ loading() ? 'Actualizando…' : 'Actualizar productos' }}</button>
     </nav>
@@ -310,6 +311,32 @@
             <div class="customization-field"><label class="field"><span>Tamaños / porciones</span><textarea [(ngModel)]="customizationSizesText" name="customizationSizesText" placeholder="Mediana | 15"></textarea></label><div class="group-settings"><label><span>Nombre del grupo</span><input [(ngModel)]="customizationGroupSettings.sizes.label" name="sizesLabel" /></label><label><span>Selección</span><select [(ngModel)]="customizationGroupSettings.sizes.selectionType" name="sizesSelectionType"><option value="single">Única</option><option value="multiple">Múltiple</option></select></label><label class="required-setting"><input type="checkbox" [(ngModel)]="customizationGroupSettings.sizes.required" name="sizesRequired" /> Obligatoria</label></div></div>
             <div class="customization-field"><label class="field"><span>Bizcochos</span><textarea [(ngModel)]="customizationFlavorsText" name="customizationFlavorsText" placeholder="Red Velvet | 3"></textarea></label><div class="group-settings"><label><span>Nombre del grupo</span><input [(ngModel)]="customizationGroupSettings.flavors.label" name="flavorsLabel" /></label><label><span>Selección</span><select [(ngModel)]="customizationGroupSettings.flavors.selectionType" name="flavorsSelectionType"><option value="single">Única</option><option value="multiple">Múltiple</option></select></label><label class="required-setting"><input type="checkbox" [(ngModel)]="customizationGroupSettings.flavors.required" name="flavorsRequired" /> Obligatoria</label></div></div>
             <div class="customization-field"><label class="field"><span>Rellenos</span><textarea [(ngModel)]="customizationFillingsText" name="customizationFillingsText" placeholder="Dulce de leche"></textarea></label><div class="group-settings"><label><span>Nombre del grupo</span><input [(ngModel)]="customizationGroupSettings.fillings.label" name="fillingsLabel" /></label><label><span>Selección</span><select [(ngModel)]="customizationGroupSettings.fillings.selectionType" name="fillingsSelectionType"><option value="single">Única</option><option value="multiple">Múltiple</option></select></label><label class="required-setting"><input type="checkbox" [(ngModel)]="customizationGroupSettings.fillings.required" name="fillingsRequired" /> Obligatoria</label></div></div>
+            <fieldset class="customization-field" *ngIf="extraFillingAvailable()">
+              <legend>Relleno extra</legend>
+              <label class="required-setting"><input type="checkbox" [(ngModel)]="extraFillingEnabled" name="extraFillingEnabled" /> Ofrecer relleno extra</label>
+              <ng-container *ngIf="extraFillingEnabled">
+                <label class="field"><span>Suplemento por unidad</span>
+                  <select [(ngModel)]="extraFillingBySize" name="extraFillingBySize">
+                    <option [ngValue]="false">Igual para todos los tamaños</option>
+                    <option [ngValue]="true">Por tamaño</option>
+                  </select>
+                </label>
+                <label class="field" *ngIf="!extraFillingBySize"><span>Suplemento (€)</span>
+                  <input type="number" min="0" step="0.01" [(ngModel)]="extraFillingPrice" name="extraFillingPrice" />
+                </label>
+                <ng-container *ngIf="extraFillingBySize">
+                  <label class="field" *ngFor="let size of extraFillingOptions('sizes'); trackBy: trackExtraOption"><span>{{ size.name }} (€)</span>
+                    <input type="number" min="0" step="0.01" [(ngModel)]="extraFillingPrices[size.id!]" [name]="'extraPrice-' + size.id" />
+                  </label>
+                  <p *ngIf="!extraFillingOptions('sizes').length">Añade tamaños para fijar sus suplementos.</p>
+                </ng-container>
+                <p>Rellenos disponibles como extra</p>
+                <label class="required-setting" *ngFor="let filling of extraFillingOptions('fillings'); trackBy: trackExtraOption">
+                  <input type="checkbox" [checked]="extraFillingIds.includes(filling.id!)" (change)="toggleExtraFilling(filling.id!)" /> {{ filling.name }}
+                </label>
+                <p *ngIf="!extraFillingOptions('fillings').length">Añade rellenos al producto para poder seleccionarlos.</p>
+              </ng-container>
+            </fieldset>
             <div class="customization-field"><label class="field"><span>Coberturas</span><textarea [(ngModel)]="customizationToppingsText" name="customizationToppingsText" placeholder="Merengue italiano"></textarea></label><div class="group-settings"><label><span>Nombre del grupo</span><input [(ngModel)]="customizationGroupSettings.toppings.label" name="toppingsLabel" /></label><label><span>Selección</span><select [(ngModel)]="customizationGroupSettings.toppings.selectionType" name="toppingsSelectionType"><option value="single">Única</option><option value="multiple">Múltiple</option></select></label><label class="required-setting"><input type="checkbox" [(ngModel)]="customizationGroupSettings.toppings.required" name="toppingsRequired" /> Obligatoria</label></div></div>
           </div></section>
           <section class="customization-group"><div class="subsection-heading"><div><h4>Decoración</h4><p>Acabados y elementos adicionales.</p></div></div><div class="field-grid two-columns"><div class="customization-field"><label class="field"><span>Decoraciones</span><textarea [(ngModel)]="customizationDecorationsText" name="customizationDecorationsText" placeholder="Topper premium | 10"></textarea></label><div class="group-settings"><label><span>Nombre del grupo</span><input [(ngModel)]="customizationGroupSettings.decorations.label" name="decorationsLabel" /></label><label><span>Selección</span><select [(ngModel)]="customizationGroupSettings.decorations.selectionType" name="decorationsSelectionType"><option value="single">Única</option><option value="multiple">Múltiple</option></select></label><label class="required-setting"><input type="checkbox" [(ngModel)]="customizationGroupSettings.decorations.required" name="decorationsRequired" /> Obligatoria</label></div></div></div></section>

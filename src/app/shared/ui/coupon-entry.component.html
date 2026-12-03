@@ -1,0 +1,37 @@
+<div class="coupon-box">
+  @if (notice()) { <small role="status">{{ notice() }}</small> }
+  @if (capabilities.error()) { <small role="status">No se pudo consultar la disponibilidad de cupones.</small> }
+  @if (coupon.accepting() || coupon.requested()) {
+  <label for="coupon-code">Código de descuento</label>
+  <div class="coupon-row">
+    <input id="coupon-code" [value]="coupon.code()" placeholder="Código" maxlength="48" autocomplete="off"
+      [disabled]="locked()" (input)="setCode(code.value)" #code (keydown.enter)="$event.preventDefault(); apply()" />
+    <button class="btn btn-ghost coupon-apply" type="button" [disabled]="locked() || !coupon.accepting() || state()?.pending || !coupon.code()" (click)="apply()">Aplicar</button>
+  </div>
+  @if (state()?.quote) {
+    <div class="coupon-applied">
+      <span>Cupón {{ coupon.code() }}
+        @if (state()?.quote; as quote) {
+          <strong>−{{ quote.discountCents / 100 | currency:'EUR' }}</strong>
+          <small>Base elegible {{ quote.eligibleCents / 100 | currency:'EUR' }}</small>
+        }
+      </span>
+      <button type="button" class="coupon-remove" [disabled]="locked()" (click)="setCode(''); coupon.clear()">Quitar</button>
+    </div>
+  } @else if (coupon.requested()) {
+    <button type="button" class="coupon-remove" [disabled]="locked()" (click)="setCode(''); coupon.clear()">Quitar cupón</button>
+  }
+  @if (state()?.pending) { <small role="status">Comprobando cupón…</small> }
+  @if (state()?.message) { <small class="field-error" role="status">{{ state()?.message }}</small> }
+  @if (contactNeeded() && cartMode()) {
+    <div class="coupon-contact">
+      <label>Email <input #email type="email" autocomplete="email" [value]="draft.snapshot().email" /></label>
+      <label>Teléfono (+{{ draft.snapshot().phoneCountryCode }}) <input #phone type="tel" inputmode="numeric" pattern="[0-9]{7,12}" [value]="draft.snapshot().phoneNumber" /></label>
+      <button type="button" class="btn btn-ghost" (click)="useContact(email, phone)">Comprobar con estos datos</button>
+    </div>
+  }
+  @if (accountNeeded()) {
+    <a class="btn btn-ghost" routerLink="/login">Iniciar sesión</a>
+  }
+  }
+</div>

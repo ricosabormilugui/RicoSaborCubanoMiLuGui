@@ -23,9 +23,21 @@ import { ActiveIdentityService } from '../../core/services/active-identity.servi
         <article class="order" *ngFor="let order of orders()">
           <h3>{{ order.orderId }} · {{ order.status }}</h3>
           <p><strong>Fecha:</strong> {{ order.createdAt | date:'short' }} · <strong>Total:</strong> {{ (order.total ?? 0) | currency:'EUR' }}</p>
+          @if (order.couponSnapshot; as snapshot) {
+            <p><strong>Cupón {{ snapshot.code }}:</strong> −{{ snapshot.discountCents / 100 | currency:'EUR' }} · Base elegible {{ snapshot.eligibleCents / 100 | currency:'EUR' }}</p>
+          } @else if ((order.discountAmount ?? order.promotions?.firstOrderDiscount?.discountAmount ?? 0) > 0) {
+            <p><strong>Cupón {{ order.couponCode ?? order.promotions?.firstOrderDiscount?.code }}:</strong> −{{ (order.discountAmount ?? order.promotions?.firstOrderDiscount?.discountAmount ?? 0) | currency:'EUR' }}</p>
+          }
+          @if (order.lastRecovery && order.status !== "cancelado" && order.status !== "anulado") { <p><strong>Pedido recuperado.</strong></p> }
           <p><strong>Entrega:</strong> {{ order.deliveryDate ? (order.deliveryDate | date:'dd/MM') : 'N/A' }} · {{ order.deliverySlot || 'N/A' }} · {{ order.deliveryType || 'delivery' }}</p>
           <ul>
-            <li *ngFor="let item of order.items">{{ item.quantity }} x {{ item.name }}</li>
+            <li *ngFor="let item of order.items">{{ item.quantity }} x {{ item.name }}
+              @for (option of item.customization ?? []; track $index) {
+                @if (option.groupKey === 'extraFilling') {
+                  <div>{{ option.label }}: {{ option.value }} @if (option.totalPriceModifier) { (+{{ option.totalPriceModifier | currency:'EUR' }}) }</div>
+                }
+              }
+            </li>
           </ul>
           <p *ngIf="order.notes"><strong>Notas:</strong> {{ order.notes }}</p>
         </article>

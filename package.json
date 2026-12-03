@@ -3,9 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "prestart": "node scripts/prepare-frontend-env.mjs local",
     "start": "ng serve",
+    "prebuild": "node scripts/prepare-frontend-env.mjs build",
     "build": "ng build",
+    "prebuild:staging": "node scripts/prepare-frontend-env.mjs build",
     "build:staging": "ng build --configuration staging && node scripts/prepare-staging-output.mjs",
+    "prewatch": "node scripts/prepare-frontend-env.mjs local",
     "watch": "ng build --watch --configuration development",
     "test": "node --test test",
     "check:json": "node scripts/check-json.mjs"

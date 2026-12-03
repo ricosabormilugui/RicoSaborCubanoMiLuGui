@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import type { CartCustomizationSelection, CouponSnapshot } from '../models/order.model';
 import { resolveApiBaseUrl } from '../config/api.config';
 import { CustomerAuthService } from './customer-auth.service';
 import { ActiveIdentityService, StaleIdentityError } from './active-identity.service';
@@ -9,10 +10,15 @@ export interface CustomerOrder {
   status: 'nuevo' | 'confirmado' | 'preparando' | 'listo' | 'enviado' | 'entregado' | 'cancelado' | 'anulado';
   createdAt: string;
   total?: number;
+  couponCode?: string | null;
+  discountAmount?: number;
+  couponSnapshot?: CouponSnapshot | null;
+  lastRecovery?: { at: string; mode: "paid" | "pending" };
+  promotions?: { firstOrderDiscount?: { code?: string; discountAmount?: number } };
   deliveryDate?: string;
   deliverySlot?: string;
   deliveryType?: "delivery" | "pickup";
-  items?: Array<{ name: string; quantity: number }>;
+  items?: Array<{ name: string; quantity: number; customization?: CartCustomizationSelection[] }>;
   notes?: string;
 }
 

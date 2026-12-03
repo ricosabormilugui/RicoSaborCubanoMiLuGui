@@ -2,6 +2,7 @@
 node_modules/
 
 # build outputs
+/src/environments/clarity.*.generated.json
 dist/
 out-tsc/
 

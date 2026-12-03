@@ -1,4 +1,4 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, OnDestroy, computed, signal } from '@angular/core';
 
 export type CookieCategory = 'necessary' | 'analytics' | 'marketing';
 
@@ -7,7 +7,7 @@ export interface CookieConsentPreferences {
   analytics: boolean;
   marketing: boolean;
   decidedAt: string;
-  version: 1;
+  version: 2;
 }
 
 const STORAGE_KEY = 'ricosabor-cookie-consent-v1';
@@ -16,27 +16,45 @@ function readStoredPreferences(): CookieConsentPreferences | null {
   try {
     const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CookieConsentPreferences>;
-    if (parsed.version !== 1 || parsed.necessary !== true) return null;
-
-    return {
-      necessary: true,
-      analytics: Boolean(parsed.analytics),
-      marketing: Boolean(parsed.marketing),
-      decidedAt: String(parsed.decidedAt ?? new Date().toISOString()),
-      version: 1
-    };
+    const value = JSON.parse(raw) as Partial<CookieConsentPreferences>;
+    if (value.version !== 2 || value.necessary !== true ||
+        typeof value.analytics !== 'boolean' || typeof value.marketing !== 'boolean' ||
+        typeof value.decidedAt !== 'string' || !Number.isFinite(Date.parse(value.decidedAt))) return null;
+    return { necessary: true, analytics: value.analytics, marketing: value.marketing, decidedAt: value.decidedAt, version: 2 };
   } catch {
     return null;
   }
 }
 
 @Injectable({ providedIn: 'root' })
-export class CookieConsentService {
-  private readonly preferencesSignal = signal<CookieConsentPreferences | null>(readStoredPreferences());
+export class CookieConsentService implements OnDestroy {
+  private readonly preferencesSignal = signal(readStoredPreferences());
+  private readonly panelOpen = signal(false);
+  private readonly sync = (event: StorageEvent): void => {
+    if (event.storageArea === globalThis.localStorage && (event.key === STORAGE_KEY || event.key === null)) {
+      this.refreshFromStorage();
+    }
+  };
 
   readonly preferences = this.preferencesSignal.asReadonly();
-  readonly hasDecision = computed(() => this.preferencesSignal() !== null);
+  readonly hasDecision = computed(() => this.preferences() !== null);
+  readonly configuring = this.panelOpen.asReadonly();
+
+  constructor() {
+    globalThis.addEventListener?.('storage', this.sync);
+  }
+
+  ngOnDestroy(): void {
+    globalThis.removeEventListener?.('storage', this.sync);
+  }
+
+  refreshFromStorage(): void {
+    this.preferencesSignal.set(readStoredPreferences());
+  }
+
+  openPreferences(): void {
+    this.panelOpen.set(true);
+  }
 
   acceptAll(): void {
     this.save({ analytics: true, marketing: true });
@@ -52,25 +70,20 @@ export class CookieConsentService {
       analytics: options.analytics,
       marketing: options.marketing,
       decidedAt: new Date().toISOString(),
-      version: 1
+      version: 2
     };
 
-    this.preferencesSignal.set(preferences);
-
     try {
-      globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(preferences));
-    } catch {}
-  }
-
-  reset(): void {
-    this.preferencesSignal.set(null);
-    try {
-      globalThis.localStorage?.removeItem(STORAGE_KEY);
-    } catch {}
+      globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+      this.preferencesSignal.set(preferences);
+    } catch {
+      try { globalThis.localStorage.removeItem(STORAGE_KEY); } catch {}
+      this.preferencesSignal.set({ ...preferences, analytics: false });
+    }
+    this.panelOpen.set(false);
   }
 
   canUse(category: CookieCategory): boolean {
-    if (category === 'necessary') return true;
-    return Boolean(this.preferencesSignal()?.[category]);
+    return category === 'necessary' || this.preferences()?.[category] === true;
   }
 }

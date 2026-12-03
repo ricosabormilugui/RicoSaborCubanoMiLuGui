@@ -78,6 +78,12 @@ class FakeOrdersCollection {
     return previous;
   }
 
+  async updateOne(filter, update) {
+    if (!this.matches(filter)) return { matchedCount: 0 };
+    Object.assign(this.order, update.$set);
+    return { matchedCount: 1 };
+  }
+
   find() {
     const docs = this.matches({
       paymentStatus: this.order.paymentStatus,

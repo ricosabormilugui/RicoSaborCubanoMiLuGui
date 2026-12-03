@@ -1,24 +1,40 @@
 import { NotificationService } from '../../core/services/notification.service';
 import { CurrencyPipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CartItem } from '../../core/models/order.model';
 import { CartService } from '../../core/services/cart.service';
 import { CatalogService } from '../../core/services/catalog.service';
+import { CouponEntryComponent } from '../../shared/ui/coupon-entry.component';
+import { CustomerAuthService } from '../../core/services/customer-auth.service';
+import { CheckoutDraftService } from '../../core/services/checkout-draft.service';
 import { CouponDraftService } from '../../core/services/coupon.service';
 import { CartLineComponent } from '../../shared/ui/cart-line.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 
 @Component({
   standalone: true,
-  imports: [CurrencyPipe, RouterLink, CartLineComponent, IconComponent],
+  imports: [CurrencyPipe, RouterLink, CartLineComponent, IconComponent, CouponEntryComponent],
   templateUrl: './cart-page.component.html',
   styleUrls: ['./cart-page.component.css']
 })
 export class CartPageComponent {
   private readonly notifications = inject(NotificationService);
   readonly coupon = inject(CouponDraftService);
-  readonly couponMessage = signal('');
+  private readonly draft = inject(CheckoutDraftService);
+  private readonly auth = inject(CustomerAuthService);
+  readonly couponContext = computed(() => {
+    const draft = this.draft.snapshot();
+    const items = this.cart.items();
+    return {
+      items: items.some((item) => item.extraFillingReview) ? [] : items, email: draft.email || this.auth.profile()?.email || '',
+      phone: draft.phoneNumber ? draft.phoneCountryCode + draft.phoneNumber : '', token: this.auth.token()
+    };
+  });
+
+  orderSubtotal(): number {
+    return (this.coupon.stateFor(this.couponContext())?.quote?.subtotalCents ?? this.cart.subtotal() * 100) / 100;
+  }
 
   constructor(
     public readonly cart: CartService,
@@ -39,41 +55,11 @@ export class CartPageComponent {
   }
 
   couponDiscount(): number {
-    return this.coupon.discount(this.cart.subtotal());
+    return this.coupon.discount(this.couponContext());
   }
 
   orderPreview(): number {
-    return Number((this.cart.subtotal() - this.couponDiscount()).toFixed(2));
-  }
-
-  setCouponCode(event: Event): void {
-    const input = event.target as HTMLInputElement | null;
-    this.coupon.setCode(input?.value ?? '');
-    this.couponMessage.set('');
-  }
-
-  applyCouponPreview(): void {
-    const result = this.coupon.apply();
-    this.couponMessage.set(result.message);
-  }
-
-  applyCouponWithFeedback(): void {
-    this.applyCouponPreview();
-    if (!this.coupon.code()) return;
-    const history = { action: { label: 'Ver carrito', url: '/carrito' } };
-    if (this.coupon.applied()) {
-      this.notifications.success('Cupón preaplicado', 'Se validará al confirmar el pedido.', {
-        saveToHistory: true,
-        history: { ...history, message: 'Pendiente de la validación del servidor al confirmar el pedido.' }
-      });
-    } else {
-      this.notifications.warning('Cupón rechazado', this.couponMessage(), { saveToHistory: true, history });
-    }
-  }
-
-  removeCoupon(): void {
-    this.coupon.clear();
-    this.couponMessage.set('');
+    return Number((this.orderSubtotal() - this.couponDiscount()).toFixed(2));
   }
 
   onRemoved(item: CartItem): void {

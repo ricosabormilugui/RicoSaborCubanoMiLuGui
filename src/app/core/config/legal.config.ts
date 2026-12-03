@@ -103,8 +103,16 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
         paragraphs: ['Usamos los datos para gestionar pedidos, atención al cliente, facturación/obligaciones legales, prevención de duplicados y comunicaciones solicitadas.', 'La newsletter y promociones se envían solo si existe consentimiento expreso. Puedes retirar el consentimiento contactándonos.']
       },
       {
+        title: 'Analítica de navegación',
+        paragraphs: [
+          'Si das tu consentimiento y Clarity está habilitado, Microsoft Clarity trata datos de navegación en las páginas públicas del catálogo y la portada para entender cómo se usa la web y detectar problemas. El análisis incluye grabaciones de interacciones, mapas de calor, clics, desplazamiento, páginas visitadas y datos técnicos del navegador y dispositivo. El servicio puede usar identificadores seudónimos de sesión y navegador.',
+          'La analítica excluye las zonas privadas y los pasos de compra. Protegemos los elementos públicos que pueden contener datos personales mediante enmascarado. Puedes retirar tu consentimiento desde «Configurar cookies» y ejercer tus derechos mediante el contacto indicado en esta política.',
+          'Microsoft informa de que, para clientes de la UE, el contrato de Clarity se celebra con Microsoft Ireland Operations Limited y las transferencias entre esta entidad y Microsoft Corporation en EE. UU. están amparadas por cláusulas contractuales tipo. Consulta la declaración de privacidad de Microsoft en https://privacy.microsoft.com/es-es/privacystatement.'
+        ]
+      },
+      {
         title: 'Conservación y destinatarios',
-        paragraphs: ['Conservaremos los datos durante los plazos necesarios para la relación comercial y obligaciones legales aplicables.', 'Podrán acceder proveedores técnicos necesarios para operar la web, email, hosting, base de datos o mensajería, bajo criterios de confidencialidad y seguridad.']
+        paragraphs: ['Conservaremos los datos durante los plazos necesarios para la relación comercial y obligaciones legales aplicables.', 'Podrán acceder proveedores técnicos necesarios para operar la web, email, hosting, base de datos o mensajería, bajo criterios de confidencialidad y seguridad. Cuando se habilite la analítica y la aceptes, Microsoft recibirá los datos de Clarity. Microsoft indica que las grabaciones se conservan 30 días y conserva hasta 9 meses los datos de clics y mapas de calor, las grabaciones etiquetadas o favoritas y una muestra de sesiones.']
       }
     ]
   },
@@ -122,8 +130,15 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
         paragraphs: ['Necesarias: imprescindibles para funciones básicas como preferencias técnicas, carrito local y seguridad. No se pueden desactivar desde el banner.', 'Analíticas: ayudan a entender el uso de la web. No deben cargarse si no das consentimiento.', 'Marketing: permiten medir o personalizar campañas. No deben cargarse si no das consentimiento.']
       },
       {
+        title: 'Cookies analíticas de Microsoft Clarity',
+        paragraphs: [
+          'Si Clarity está habilitado y aceptas la analítica, su SDK utiliza _clck para recordar un identificador seudónimo de navegador (365 días) y _clsk para conectar visitas dentro de una grabación (1 día). El código oficial de Microsoft especifica esos plazos. Clarity estudia clics y desplazamientos mediante mapas de calor y grabaciones de interacciones en páginas públicas.',
+          'La integración deniega el almacenamiento publicitario de Clarity, incluso si aceptas marketing. La lista general del proveedor y su política están disponibles en https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-cookies y https://privacy.microsoft.com/es-es/privacystatement.'
+        ]
+      },
+      {
         title: 'Cómo configurar',
-        paragraphs: ['Puedes aceptar, rechazar o configurar las categorías desde el banner de cookies. Si deseas cambiar tu decisión, borra los datos del sitio en el navegador o vuelve a abrir la configuración cuando esté disponible en el footer.', 'No se integra una CMP externa ni scripts opcionales de terceros por defecto.']
+        paragraphs: ['Puedes aceptar, rechazar o configurar las categorías desde el banner. Abre «Configurar cookies» en el pie de página para consultar o cambiar tu decisión. Si retiras el permiso analítico, terminamos la medición del documento y retiramos las cookies propias de Clarity.']
       }
     ]
   },
@@ -142,7 +157,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       },
       {
         title: 'Precios y disponibilidad',
-        paragraphs: ['Los importes se muestran en euros. Si detectamos un error de precio o disponibilidad, contactaremos antes de continuar.', 'Las promociones como CUPONES requieren validación manual y pueden estar sujetas a condiciones operativas.']
+        paragraphs: ['Los importes se muestran en euros. Si detectamos un error de precio o disponibilidad, contactaremos antes de continuar.', 'Los cupones se validan al realizar el pedido y se aplican según las condiciones de cada promoción.']
       }
     ]
   },

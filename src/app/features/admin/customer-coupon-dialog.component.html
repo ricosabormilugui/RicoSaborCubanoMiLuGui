@@ -1,0 +1,58 @@
+<dialog #dialog aria-labelledby="assign-coupon-title" (cancel)="close($event)">
+  <div class="content">
+    <h2 id="assign-coupon-title">Asignar cupón</h2>
+    <dl>
+      <div><dt>Cliente</dt><dd>{{ customer().fullName || 'Sin nombre' }}</dd></div>
+      <div><dt>Email</dt><dd>{{ customer().email || '—' }}</dd></div>
+      <div><dt>Teléfono</dt><dd>{{ customer().phone || '—' }}</dd></div>
+    </dl>
+    @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+    @if (result(); as assignment) {
+      <p role="status">Cupón {{ assignment.code }} asignado.</p>
+      <label>Mensaje para el cliente
+        <textarea readonly rows="4" [value]="message(assignment)"></textarea>
+      </label>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" (click)="copy()">Copiar mensaje</button>
+        @if (whatsapp(); as url) {
+          <a class="btn" [href]="url" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
+        }
+        <button type="button" class="btn" (click)="close()">Cerrar</button>
+      </div>
+      @if (copied()) { <p role="status">Mensaje copiado.</p> }
+    } @else {
+      @if (loading()) { <p role="status">Consultando cupones…</p> }
+      @else {
+        @if (eligible().length) {
+          <form (submit)="assign($event)">
+            <label>Cupón
+              <select #code required [value]="selected()" (change)="selected.set(code.value)" [disabled]="saving()">
+                <option value="">Selecciona un cupón</option>
+                @for (option of eligible(); track option.code) {
+                  <option [value]="option.code">{{ option.code }} · {{ formatValue(option.type, option.value) }}</option>
+                }
+              </select>
+            </label>
+            @if (selection(); as option) { <p>{{ option.assignmentDays ? 'Caduca a los ' + option.assignmentDays + ' días' : 'Sin caducidad individual' }}</p> }
+            <div class="actions">
+              <button type="submit" class="btn btn-primary" [disabled]="!selection() || saving()">{{ saving() ? 'Asignando…' : 'Confirmar asignación' }}</button>
+              <button type="button" class="btn" [disabled]="saving()" (click)="close()">Cancelar</button>
+            </div>
+          </form>
+        } @else {
+          @if (!error()) { <p>No hay cupones compatibles para este cliente.</p> }
+          <div class="actions">
+            @if (error()) { <button type="button" class="btn" (click)="load()">Reintentar</button> }
+            <button type="button" class="btn" (click)="close()">Cancelar</button>
+          </div>
+        }
+        @if (incompatible().length) {
+          <details>
+            <summary>No compatibles ({{ incompatible().length }})</summary>
+            <ul>@for (option of incompatible(); track option.code) { <li><strong>{{ option.code }}</strong> · {{ option.reason }}</li> }</ul>
+          </details>
+        }
+      }
+    }
+  </div>
+</dialog>

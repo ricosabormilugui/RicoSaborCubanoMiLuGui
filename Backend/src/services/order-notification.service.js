@@ -1,24 +1,12 @@
 import { sendOrderStatusEmail } from "./email.service.js";
+import { emailResult } from "./email-delivery.service.js";
 
 const NOTIFY_STATUSES = new Set(["confirmado", "preparando", "listo", "enviado", "nuevo"]);
 
 export async function notifyCustomerOrderStatus(order, { status, statusNote } = {}) {
   const nextStatus = status ?? order?.status;
-  const notifications = {
-    email: { sent: false, warning: null }
-  };
-
-  if (!NOTIFY_STATUSES.has(nextStatus)) {
-    notifications.email.warning = "status-not-notified";
-    return notifications;
-  }
-
-  try {
-    await sendOrderStatusEmail(order, { status: nextStatus, statusNote });
-    notifications.email.sent = true;
-  } catch (error) {
-    notifications.email.warning = error.message ?? "failed";
-  }
-
-  return notifications;
+  const email = NOTIFY_STATUSES.has(nextStatus)
+    ? await sendOrderStatusEmail(order, { status: nextStatus, statusNote })
+    : emailResult("skipped", "status-not-notified");
+  return { email: { ...email, event: "order.status" } };
 }

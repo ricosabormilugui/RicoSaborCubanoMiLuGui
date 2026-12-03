@@ -27,11 +27,11 @@ export function normalizeUserEmail(email) {
   return normalized || null;
 }
 
-export async function findUserByEmail(email) {
+export async function findUserByEmail(email, { session } = {}) {
   const normalizedEmail = normalizeUserEmail(email);
   if (!normalizedEmail) return null;
   const collection = await getUsersCollection();
-  return collection.findOne({ email: normalizedEmail });
+  return collection.findOne({ email: normalizedEmail }, { session });
 }
 
 export async function createUser({ fullName, email, passwordHash, role = "customer" }) {
@@ -59,11 +59,11 @@ function toUserObjectId(id) {
   }
 }
 
-export async function findUserById(id) {
+export async function findUserById(id, { session } = {}) {
   const objectId = toUserObjectId(id);
   if (!objectId) return null;
   const collection = await getUsersCollection();
-  return collection.findOne({ _id: objectId });
+  return collection.findOne({ _id: objectId }, { session });
 }
 
 function readFavoritesField(user) {

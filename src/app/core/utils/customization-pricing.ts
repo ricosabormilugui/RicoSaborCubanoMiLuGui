@@ -1,4 +1,5 @@
 import customizationConfig from '../../../../Backend/src/config/product-customization.json';
+import { isCakeProduct } from './order-preparation';
 import type { CartCustomizationSelection } from '../models/order.model';
 import type {
   Product,
@@ -20,7 +21,7 @@ export type ProductCustomizationGroup = {
 export type ProductCustomizationSelectionState = Partial<Record<ProductCustomizationGroupKey, ProductCustomizationOption[]>>;
 
 const GROUP_DEFINITIONS = customizationConfig.groups as Array<{
-  key: ProductCustomizationGroupKey;
+  key: Exclude<ProductCustomizationGroupKey, 'extraFilling'>;
   label: string;
   selectionType: ProductCustomizationSelectionType;
   required: boolean;
@@ -86,7 +87,8 @@ export function normalizeCustomizationOptions(value: unknown): ProductCustomizat
     fillings: normalizeList(source.fillings),
     toppings: normalizeList(source.toppings),
     decorations: normalizeList(source.decorations),
-    groupSettings
+    groupSettings,
+    ...(source.extraFilling ? { extraFilling: source.extraFilling } : {})
   };
 }
 
@@ -105,6 +107,18 @@ export function getCustomizationGroups(product: Pick<Product, 'customizationOpti
   }).filter((group) => group.options.length > 0);
 }
 
+export function getExtraFillingGroup(product: Product, sizeId?: string): ProductCustomizationGroup | null {
+  const { extraFilling, fillings } = product.customizationOptions ?? {};
+  if (!isCakeProduct(product) || !Array.isArray(extraFilling?.fillingIds)) return null;
+  const cents = extraFilling.pricesBySize ? extraFilling.pricesBySize[sizeId ?? ''] : extraFilling.priceCents;
+  if (typeof cents !== 'number' || !Number.isSafeInteger(cents) || cents < 0) return null;
+  const options = (fillings ?? [])
+    .filter((filling) => extraFilling.fillingIds.includes(filling.id ?? ''))
+    .map(({ id, name }) => ({ id, name, priceModifier: cents / 100 }));
+  return options.length ? { key: 'extraFilling', label: customizationConfig.extraFillingGroup.label,
+    selectionType: 'single', required: false, options } : null;
+}
+
 export function calculateCustomizationExtra(selections: Iterable<ProductCustomizationOption | CartCustomizationSelection>): number {
   let cents = 0;
   for (const selection of selections) cents += Math.round(getPriceModifier(selection) * 100);
@@ -120,7 +134,10 @@ export function flattenCustomizationSelections(state: ProductCustomizationSelect
 }
 
 export function buildCartCustomizationSelections(product: Product, state: ProductCustomizationSelectionState): CartCustomizationSelection[] {
-  return getCustomizationGroups(product).flatMap((group) => (state[group.key] ?? []).map((option) => {
+  const groups = getCustomizationGroups(product);
+  const extra = getExtraFillingGroup(product, state.sizes?.[0]?.id);
+  if (extra) groups.push(extra);
+  return groups.flatMap((group) => (state[group.key] ?? []).map((option) => {
     const priceModifier = getPriceModifier(option);
     return {
       groupKey: group.key,
