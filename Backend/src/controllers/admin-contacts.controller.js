@@ -1,3 +1,4 @@
+import { runMongoTransaction } from "../lib/mongo.js";
 import { createHash, randomUUID } from "node:crypto";
 import { emailResult } from "../services/email-delivery.service.js";
 import { logger } from "../lib/logger.js";
@@ -84,7 +85,19 @@ export async function replyContactForAdmin(req, res) {
     const duplicate = key
       ? { emailEventId: occurrence }
       : { from: "admin", emailEventId: { $exists: true }, text: replyText, sendCopy, date: { $gte: cutoff } };
-    const updated = await addContactReply(id, messageToSave, duplicate);
+    const replyEmail = (contact, message, options) => sendDirectEmail({
+      to: contact.email,
+      subject: `Respuesta a tu solicitud · ${BRAND_CONFIG.name}`,
+      text: message.text,
+      event: "contact.reply",
+      entityId: String(contact._id),
+      occurrence: message.emailEventId
+    }, options);
+    const updated = await runMongoTransaction(async session => {
+      const saved = await addContactReply(id, messageToSave, duplicate, { session });
+      if (saved && sendCopy) await replyEmail(saved, messageToSave, { session });
+      return saved;
+    });
     const savedContact = updated ?? await findContactById(id);
     if (!savedContact) return res.status(404).json({ error: "Contact not found" });
     const messageSaved = updated ? messageToSave : [...(savedContact.messages ?? [])].reverse().find(item =>
@@ -96,14 +109,7 @@ export async function replyContactForAdmin(req, res) {
     }
 
     const email = sendCopy
-      ? await sendDirectEmail({
-        to: savedContact.email,
-        subject: `Respuesta a tu solicitud · ${BRAND_CONFIG.name}`,
-        text: messageSaved.text,
-        event: "contact.reply",
-        entityId: String(savedContact._id),
-        occurrence: messageSaved.emailEventId
-      })
+      ? await replyEmail(savedContact, messageSaved)
       : emailResult("skipped", "disabled");
     if (updated) {
       await appendContactNotifications(id, [{

@@ -10,7 +10,7 @@ export async function expireOverduePaymentReservations({ now = new Date(), limit
 
   for (const candidate of candidates) {
     try {
-      const order = await expirePaymentReservation(candidate.orderId, { now });
+      const order = await expirePaymentReservation(candidate.orderId, { now, queueEmails: true });
       if (!order) continue;
       expired.push(order);
       await notifyOrderOwner(order).catch((error) => {
@@ -27,6 +27,10 @@ export async function expireOverduePaymentReservations({ now = new Date(), limit
   });
 
   return expired;
+}
+
+export async function sweepPaymentNotifications() {
+  await expireOverduePaymentReservations().catch(error => logger.exception("order.expiration.sweep_failed", error));
 }
 
 export function startPaymentExpirationJob({

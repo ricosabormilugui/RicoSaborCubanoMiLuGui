@@ -7,10 +7,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
-import { closeMongoConnection, getDb } from "../src/lib/mongo.js";
-import { createEmailDeliveryService, sendResendEmail } from "../src/services/email-delivery.service.js";
+import { sendContact } from "../src/controllers/contact.controller.js";
+import { registerCustomer } from "../src/controllers/auth.controller.js";
+import { confirmOrderPayment, expirePaymentReservation, updateOrderStatus } from "../src/repositories/orders.repository.js";
+import { commitOrderUnitOfWork } from "../src/services/order-unit-of-work.service.js";
+import { sweepPaymentNotifications } from "../src/services/order-expiration.job.js";
+import { notifyCustomerOrderStatus } from "../src/services/order-notification.service.js";
+import { replyContactForAdmin } from "../src/controllers/admin-contacts.controller.js";
+import { ObjectId } from "mongodb";
+import { closeMongoConnection, getDb, runMongoTransaction } from "../src/lib/mongo.js";
+import { createEmailDeliveryService, emailDeliveryService, sendResendEmail } from "../src/services/email-delivery.service.js";
 import { sendContactEmail, sendOrderEmail, sendOrderStatusEmail } from "../src/services/email.service.js";
-import { deliverOrderRecovery } from "../src/services/order-recovery.service.js";
+import { deliverOrderRecovery, recoverOrder } from "../src/services/order-recovery.service.js";
 import { notifyContact } from "../src/services/contact-notification.service.js";
 
 const env = { RESEND_API_KEY: "synthetic", NOTIFY_EMAIL_FROM: "sender@example.test", NOTIFY_EMAIL_TO: "admin@example.test" };
@@ -47,7 +55,7 @@ test("Registro persistente de correo en MongoDB local desechable", { skip: proce
   process.env.MONGODB_URI = `mongodb://127.0.0.1:${port}/?directConnection=true`;
   process.env.MONGODB_DB_NAME = "mixsabor_email_test";
   process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS = "300";
-  const child = spawn("mongod", ["--dbpath", directory, "--port", String(port), "--bind_ip", "127.0.0.1"], { stdio: "ignore" });
+  const child = spawn("mongod", ["--dbpath", directory, "--port", String(port), "--bind_ip", "127.0.0.1", "--replSet", "emailTest"], { stdio: "ignore" });
   let spawnError;
   child.on("error", error => { spawnError = error; });
   t.after(async () => {
@@ -74,11 +82,213 @@ test("Registro persistente de correo en MongoDB local desechable", { skip: proce
       await delay(120);
     }
   }
+  const adminDb = db.client.db("admin");
+  await adminDb.command({ replSetInitiate: { _id: "emailTest", members: [{ _id: 0, host: `127.0.0.1:${port}` }] } });
+  for (let attempt = 0; attempt < 50; attempt++) {
+    if ((await adminDb.command({ hello: 1 })).isWritablePrimary) break;
+    if (attempt === 49) assert.fail("La réplica aislada no admite transacciones");
+    await delay(100);
+  }
   assert.equal(new URL(process.env.MONGODB_URI).hostname, "127.0.0.1");
   assert.equal(db.databaseName, "mixsabor_email_test");
   const collection = db.collection("email_deliveries");
   const createDelivery = (options = {}) => createEmailDeliveryService({
     collectionProvider: async () => collection, env, transport: async () => accepted, ...options
+  });
+
+  await t.test("F05.3: el pedido y ambos avisos hacen rollback juntos y se reanudan tras commit", async () => {
+    const orders = db.collection("orders");
+    const staged = [];
+    const delivery = createDelivery({ transport: async payload => {
+      staged.push(payload.to[0]);
+      return accepted;
+    } });
+    const transact = (orderId, abort) => runMongoTransaction(async session => {
+      const order = { orderId, items: [], paymentMethod: "cash", customer: { email: "customer@example.test" } };
+      await commitOrderUnitOfWork(order, {
+        session, customerUpserter: async () => null, stockAdjuster: async () => {}, notificationWriter: async () => {},
+        orderSaver: (value, { session }) => orders.insertOne(value, { session }),
+        emailWriter: (value, { session }) => sendOrderEmail(value, { env, session, delivery })
+      });
+      if (abort) throw new Error("rollback intencional");
+    });
+    await assert.rejects(transact("rollback-email", true), /rollback intencional/);
+    assert.equal(await orders.countDocuments({ orderId: "rollback-email" }), 0);
+    assert.equal(await collection.countDocuments({ entityId: "rollback-email" }), 0);
+    await transact("after-commit", false);
+    assert.equal(await orders.countDocuments({ orderId: "after-commit" }), 1);
+    assert.equal(await collection.countDocuments({ entityId: "after-commit", state: "pending" }), 2);
+    assert.deepEqual(staged, []);
+    const restarted = createDelivery({
+      clock: () => new Date(Date.now() + 25 * 60 * 60_000),
+      transport: async payload => { staged.push(payload.to[0]); return accepted; }
+    });
+    assert.equal((await restarted.retryDue()).length, 2);
+    assert.deepEqual(staged.sort(), ["admin@example.test", "customer@example.test"]);
+    assert.equal((await restarted.retryDue()).length, 0);
+  });
+
+  await t.test("F05.3.2: recorridos de correo, confirmaciones, recuperación y políticas retiradas", async (t) => {
+    const oldFetch = globalThis.fetch;
+    const testEnv = { ...env, APP_ENV: "development", COUPON_ENGINE_ENABLED: "false",
+      PAYMENT_BIZUM_PHONE: "600000001", ORDERS_COLLECTION: "orders", MONGODB_ORDERS_COLLECTION: "orders" };
+    const previousEnv = Object.fromEntries(Object.keys(testEnv).map(key => [key, process.env[key]]));
+    t.after(() => {
+      globalThis.fetch = oldFetch;
+      for (const [key, value] of Object.entries(previousEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    });
+    Object.assign(process.env, testEnv);
+    const requests = [];
+    globalThis.fetch = async (target, init) => {
+      assert.equal(target, "https://api.resend.com/emails");
+      requests.push(JSON.parse(init.body));
+      return Response.json({ id: "fake-f053-" + requests.length });
+    };
+    const invoke = async (handler, body) => {
+      let result;
+      await handler({ body }, { status(code) { result = { code }; return this; }, json(value) { result.body = value; } });
+      return result;
+    };
+    const registration = await invoke(registerCustomer, { fullName: "Prueba", email: "welcome@example.test", password: "Abcdef12345" });
+    assert.equal(registration.code, 201, JSON.stringify(registration));
+    assert.equal(await collection.countDocuments({ event: "account.welcome", entityId: registration.body.userId, state: "pending" }), 1);
+    assert.deepEqual(requests, []);
+    const contact = await invoke(sendContact, { name: "Prueba", email: "contact@example.test", message: "Hola", requestId: "f053-contact" });
+    assert.equal(contact.code, 200, JSON.stringify(contact));
+    assert.equal(await collection.countDocuments({ entityId: contact.body.contactId }), 1);
+    const contactReply = await invoke((req, res) => replyContactForAdmin({
+      ...req, get: () => "f0532-contact", params: { id: contact.body.contactId }
+    }, res), { message: "Respuesta", sendEmail: true });
+    assert.equal(contactReply.code, 200);
+    assert.deepEqual(requests.map(email => email.to[0]).sort(), ["admin@example.test", "contact@example.test"]);
+    const again = await invoke(sendContact, { name: "Prueba", email: "contact@example.test", message: "Hola", requestId: "f053-contact" });
+    assert.equal(again.body.duplicated, true);
+
+    const now = new Date();
+    const orders = db.collection("orders");
+    const order = (orderId, fields = {}) => ({
+      orderId, status: "nuevo", paymentStatus: "pending", payment: { status: "pending", method: "bizum" },
+      paymentMethod: "bizum", deliveryType: "pickup", paymentExpiresAt: new Date(+now + 10 * 60_000).toISOString(),
+      createdAt: new Date(+now - 30 * 60_000).toISOString(), customer: { email: "orders@example.test" },
+      items: [], total: 15, statusHistory: [{ status: "nuevo", at: now.toISOString() }], ...fields
+    });
+    const update = (orderId, status, statusNote) => updateOrderStatus(orderId, status, { statusNote }, {
+      emailWriter: (updated, options) => notifyCustomerOrderStatus(updated, { status, statusNote }, options)
+    });
+    const createOrder = value => runMongoTransaction(async session => {
+      await orders.insertOne(value, { session });
+      await sendOrderEmail(value, { session });
+    });
+    for (const [id, deliveryType, nextStatus] of [["pickup", "pickup", "listo"], ["delivery", "delivery", "enviado"]]) {
+      await createOrder(order(id, { deliveryType, customer: { email: id + "@example.test" } }));
+      const confirm = () => confirmOrderPayment(id, { status: "paid", confirmedAt: now.toISOString() }, {},
+        { now, notifyCustomer: true, confirmOrder: true });
+      const concurrent = await Promise.all([confirm(), confirm()]);
+      assert.equal(concurrent.filter(Boolean).length, 1);
+      assert.equal(concurrent.find(Boolean).status, "confirmado");
+      await update(id, "confirmado");
+      await update(id, "preparando");
+      await update(id, nextStatus);
+      await update(id, "entregado");
+    }
+    await createOrder(order("expired", {
+      customer: { email: "expired@example.test" }, paymentExpiresAt: new Date(+now - 5 * 60_000).toISOString()
+    }));
+    const expired = await expirePaymentReservation("expired", { now, queueEmails: true });
+    assert.equal(expired.cancellationReason, "payment_expired");
+    assert.equal(await expirePaymentReservation("expired", { now, queueEmails: true }), null);
+    await orders.insertMany([order("independent"), order("manual", { paymentStatus: "paid" }), order("pending")]);
+    const payment = await confirmOrderPayment("independent", { status: "paid", confirmedAt: now.toISOString() }, {}, { now, notifyCustomer: true });
+    assert.equal(payment.status, "nuevo");
+    await update("independent", "confirmado");
+    await update("manual", "cancelado", "La fecha solicitada no estaba disponible.");
+    const old = [
+      { event: "order.payment_reminder", occurrence: "expiry", subject: "Recordatorio antiguo" },
+      { event: "order.expired_admin", occurrence: "expiry", subject: "Expiración antigua" },
+      { event: "order.recovery", occurrence: "event", subject: "Recuperación antigua" },
+      { event: "contact.acknowledged", occurrence: "", subject: "Acuse antiguo" },
+      { event: "order.status", occurrence: "delivered", subject: "Tu pedido ha sido entregado" },
+      { event: "order.status", occurrence: "2", subject: "Tu pedido está en preparación" }
+    ];
+    await collection.insertMany(old.map((entry, index) => ({
+      _id: "retired-" + index, entityId: "legacy", event: entry.event, occurrence: entry.occurrence, role: "customer",
+      state: index % 2 ? "retry_pending" : "pending", attempts: index % 2, maxAttempts: 4, nextAttemptAt: new Date(+now - 1000),
+      expiresAt: new Date(+now + 10_000), payload: { subject: entry.subject, to: ["legacy@example.test"] }
+    })));
+    await collection.insertOne({ _id: "historical-accepted", entityId: "legacy", event: "order.payment_reminder", state: "accepted", providerId: "old" });
+    await sweepPaymentNotifications();
+    const restarted = createEmailDeliveryService();
+    await restarted.retryDue({ limit: 50 });
+    await restarted.retryDue({ limit: 50 });
+    assert.equal(await collection.countDocuments({ event: "order.payment_reminder", entityId: "pending" }), 0);
+    assert.equal(await collection.countDocuments({ entityId: "legacy", state: "skipped", error: "email-policy-retired" }), old.length);
+    assert.equal((await collection.findOne({ _id: "historical-accepted" })).providerId, "old");
+    assert.ok(!requests.some(email => email.to[0] === "legacy@example.test"));
+    for (const id of ["pickup", "delivery"]) {
+      const copy = requests.filter(email => email.to[0] === id + "@example.test");
+      assert.equal(copy.length, 3);
+      assert.equal(copy.filter(email => email.subject.startsWith("Pago y pedido confirmados")).length, 1);
+      assert.ok(copy.some(email => email.subject.includes(id === "pickup" ? "está listo" : "está en camino")));
+    }
+    const unpaid = requests.filter(email => email.to[0] === "expired@example.test");
+    assert.equal(unpaid.length, 2);
+    assert.ok(unpaid.some(email => /PAGO PENDIENTE[\s\S]*Bizum/.test(email.text)));
+    assert.ok(unpaid.some(email => email.subject.includes("ha sido cancelado")));
+    assert.equal(requests.filter(email => email.to[0] === env.NOTIFY_EMAIL_TO && email.subject.includes("#expired")).length, 1);
+    const paymentOnly = requests.find(email => email.subject === "Pago confirmado · Pedido #independent");
+    assert.ok(paymentOnly && !paymentOnly.text.includes("Tu pedido está confirmado"));
+    assert.ok(requests.some(email => email.subject.includes("#independent está confirmado")));
+    assert.ok(requests.some(email => email.text.includes("La fecha solicitada no estaba disponible.")));
+    assert.ok(requests.some(email => email.to[0] === "welcome@example.test"));
+    const customer = new ObjectId();
+    await db.collection("customers").insertOne({ _id: customer, email: "historical@example.test", orderCount: 0, orderIds: [], totalSpent: 0 });
+    const previous = new Date(+now - 3 * 86_400_000).toISOString();
+    await orders.insertOne(order("historically-delivered", {
+      customerId: String(customer), status: "cancelado", paymentStatus: "cancelled",
+      payment: { status: "cancelled", method: "bizum" }, paymentExpiresAt: previous,
+      paymentExpiredAt: now.toISOString(), inventoryReleasedAt: now.toISOString(),
+      cancellationReason: "payment_expired", inventoryReleaseReason: "payment_expired",
+      deliveryDate: previous.slice(0, 10), deliverySlot: "12:00-14:00",
+      delivery: { type: "pickup", date: previous.slice(0, 10), slot: "12:00-14:00" },
+      customer: { email: "historical@example.test" }
+    }));
+    const historical = await recoverOrder("historically-delivered", {
+      mode: "paid", epoch: now.toISOString(), reason: "Pedido entregado y pago comprobado",
+      reference: "ref-f053-historical", paymentVerified: true, alreadyDelivered: true
+    }, { key: "historical-order-email", actor: "admin:test", now });
+    assert.equal(historical.event.next.status, "entregado");
+    assert.deepEqual(await deliverOrderRecovery(historical.event), { deliveryState: "not_required" });
+    assert.equal(await collection.countDocuments({ entityId: "historically-delivered" }), 0);
+    const future = new Date(+now + 86_400_000).toISOString().slice(0, 10);
+    const recoveryProduct = new ObjectId();
+    await db.collection("products").insertOne({ _id: recoveryProduct, name: "Prueba", price: 15, category: "tartas", published: true, available: true, trackStock: false });
+    for (const mode of ["pending", "paid"]) {
+      const id = "recover-" + mode;
+      await orders.insertOne(order(id, {
+        items: [{ productId: String(recoveryProduct), quantity: 1, unitPrice: 15 }],
+        status: "cancelado", paymentStatus: "cancelled", payment: { status: "cancelled", method: "bizum" },
+        paymentExpiresAt: previous, paymentExpiredAt: now.toISOString(), inventoryReleasedAt: now.toISOString(),
+        cancellationReason: "payment_expired", inventoryReleaseReason: "payment_expired",
+        deliveryDate: future, deliverySlot: "12:00-14:00", delivery: { type: "pickup", date: future, slot: "12:00-14:00" }
+      }));
+      const restored = await recoverOrder(id, {
+        mode, epoch: now.toISOString(), reason: "Rectificación administrativa",
+        ...(mode === "paid" ? { reference: "ref-f0532-paid", paymentVerified: true } : {})
+      }, { key: "recover-email-silent-" + mode, actor: "admin:test", now });
+      assert.equal(restored.event.next.paymentStatus, mode === "paid" ? "paid" : "pending");
+      assert.deepEqual(await deliverOrderRecovery(restored.event), { deliveryState: "processed" });
+    }
+    await sweepPaymentNotifications();
+    const restartedAfterRecovery = createEmailDeliveryService({ clock: () => new Date(+now + 60 * 60_000) });
+    await restartedAfterRecovery.retryDue();
+    assert.equal(await collection.countDocuments({ entityId: { $in: ["recover-pending", "recover-paid"] } }), 0);
+    await update("recover-paid", "listo");
+    await emailDeliveryService.retryDue();
+    assert.equal(await collection.countDocuments({ entityId: "recover-paid", event: "order.status", state: "accepted" }), 1);
+    assert.equal(await collection.countDocuments({ event: /newsletter|coupon/i }), 0);
   });
 
   await t.test("pedido: cliente y administración independientes y sin falsos positivos", async () => {
@@ -208,10 +418,49 @@ test("Registro persistente de correo en MongoDB local desechable", { skip: proce
     assert.equal(calls, 2);
   });
 
+  await t.test("respuesta de contacto: doble petición no duplica filas ni llamadas al proveedor", async (t) => {
+    const priorFetch = globalThis.fetch;
+    const restored = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+    t.after(() => {
+      globalThis.fetch = priorFetch;
+      for (const [key, value] of Object.entries(restored)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    });
+    Object.assign(process.env, env);
+    let requests = 0;
+    globalThis.fetch = async (target, init) => {
+      assert.equal(target, "https://api.resend.com/emails");
+      assert.ok(init.headers["Idempotency-Key"]);
+      requests++;
+      return Response.json({ id: "fake-contact-message" });
+    };
+    const contactId = new ObjectId();
+    const contacts = db.collection(process.env.MONGODB_CONTACTS_COLLECTION ?? "contacts");
+    await contacts.insertOne({ _id: contactId, email: "customer@example.test", messages: [] });
+    const invoke = async (contactId, reply = "Primera respuesta", key = "") => {
+      let result;
+      await replyContactForAdmin({
+        params: { id: contactId }, body: { message: reply, sendEmail: true }, get: () => key
+      }, {
+        status(code) { result = { code }; return this; },
+        json(body) { result.body = body; }
+      });
+      return result;
+    };
+    const [first, duplicate] = await Promise.all([invoke(String(contactId)), invoke(String(contactId).toUpperCase())]);
+    assert.deepEqual([first.code, duplicate.code], [200, 200]);
+    assert.equal(requests, 1);
+    assert.equal((await contacts.findOne({ _id: contactId })).messages.length, 1);
+    assert.equal((await invoke(String(contactId), "Segunda respuesta", "new-reply")).code, 200);
+    assert.equal((await invoke(String(contactId), "Texto distinto", "new-reply")).code, 409);
+    assert.equal(requests, 2);
+  });
+
   await t.test("recuperación administrativa: replays no duplican correo ni aviso interno", async () => {
     let notifications = 0;
-    let sends = 0;
-    const delivery = createDelivery({ transport: async () => { sends++; return accepted; } });
+
     const event = {
       _id: "recovery",
       orderId: "f02",
@@ -221,12 +470,12 @@ test("Registro persistente de correo en MongoDB local desechable", { skip: proce
     await db.collection("order_recovery_events").insertOne(event);
     const options = {
       notify: async () => { notifications++; },
-      send: (order, message) => sendOrderStatusEmail(order, message, { delivery, env })
+      send: async () => assert.fail("La recuperación no envía correos")
     };
     await Promise.all([deliverOrderRecovery(event, options), deliverOrderRecovery(event, options)]);
     await deliverOrderRecovery(event, options);
     assert.equal(notifications, 1);
-    assert.equal(sends, 1);
-    assert.equal((await db.collection("order_recovery_events").findOne({ _id: event._id })).email.state, "accepted");
+    assert.equal(await collection.countDocuments({ event: "order.recovery", entityId: event.orderId }), 0);
+    assert.equal((await db.collection("order_recovery_events").findOne({ _id: event._id })).deliveryState, "processed");
   });
 });

@@ -2,6 +2,14 @@
 
 Auditoría del 3 de diciembre de 2026. Alcance limitado a disparadores, plantillas, transporte y evidencia de correo. Se inspeccionaron los archivos de configuración y las vistas HTML locales, se ejecutó una comprobación aislada con red bloqueada y se consultó Resend mediante GET. No se enviaron correos ni se modificaron datos, entornos o código.
 
+## Seguimiento F05.2
+
+Esta matriz conserva los hallazgos observados en la auditoría. F05.2 corrigió el falso positivo de destinatario ausente, independizó los avisos de cliente y administración e incorporó un registro de intentos y reintentos reales con idempotencia. La causa histórica del duplicado sigue sin demostrarse. No se añadieron nuevos eventos de correo ni se verificaron nuevos envíos reales. [Correcciones, alcance y pruebas F05.2](MIXSABOR_F052_EMAIL_RELIABILITY.md)
+
+## Seguimiento F05.3
+
+F05.3 registra las intenciones de correo junto con la operación de negocio. Incorpora bienvenida, recordatorio de pago, avisos de cancelación, entrega y acuse de contacto. Suprime el email automático de preparación y mantiene separadas la confirmación de pago y la confirmación operativa. La matriz histórica inferior conserva los hallazgos de F05.1. [Matriz vigente y validación F05.3](MIXSABOR_F053_EMAIL_NOTIFICATIONS.md)
+
 ## Cómo leer el estado
 
 - **IMPLEMENTED** indica que existe un disparador conectado al servicio.
@@ -81,3 +89,7 @@ Auditoría del 3 de diciembre de 2026. Alcance limitado a disparadores, plantill
 - Pedidos y eventos: [orders.controller.js](../Backend/src/controllers/orders.controller.js), [order-notification.service.js](../Backend/src/services/order-notification.service.js), [order-expiration.job.js](../Backend/src/services/order-expiration.job.js), [order-recovery.service.js](../Backend/src/services/order-recovery.service.js), [user-notification.service.js](../Backend/src/services/user-notification.service.js).
 - Otras vías: [auth.controller.js](../Backend/src/controllers/auth.controller.js), [password-recovery.service.js](../Backend/src/services/password-recovery.service.js), [contact.controller.js](../Backend/src/controllers/contact.controller.js), [admin-contacts.controller.js](../Backend/src/controllers/admin-contacts.controller.js), [contact-notification.service.js](../Backend/src/services/contact-notification.service.js), [newsletter.controller.js](../Backend/src/controllers/newsletter.controller.js).
 - Entorno: [env.js](../Backend/src/lib/env.js), [render.yaml](../render.yaml), [contact.config.json](../shared/contact.config.json).
+
+## Cierre de notificaciones
+
+Los hallazgos de F05.1 describen el sistema anterior. Las fases posteriores eliminaron los falsos positivos de envío y verificaron la independencia entre destinatarios, la persistencia y la entrega real en QA. [Cierre F05.4](MIXSABOR_F054_EMAIL_REAL_VALIDATION.md)

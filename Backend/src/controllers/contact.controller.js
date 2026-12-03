@@ -1,3 +1,5 @@
+import { runMongoTransaction } from "../lib/mongo.js";
+import { sendContactEmail } from "../services/email.service.js";
 import { emailDeliveryService } from "../services/email-delivery.service.js";
 import {
   appendContactNotifications,
@@ -89,21 +91,25 @@ export async function sendContact(req, res) {
     let contact;
 
     try {
-      contact = await createContact({
-        ...normalized,
-        requestId: normalizedRequestId,
-        status: 'nuevo',
-        createdAt: now,
-        updatedAt: now,
-        messages: [
-          {
-            from: 'cliente',
-            text: normalized.message,
-            date: now
-          }
-        ],
-        notifications: [],
-        lastNotifications: null
+      contact = await runMongoTransaction(async session => {
+        const saved = await createContact({
+          ...normalized,
+          requestId: normalizedRequestId,
+          status: 'nuevo',
+          createdAt: now,
+          updatedAt: now,
+          messages: [
+            {
+              from: 'cliente',
+              text: normalized.message,
+              date: now
+            }
+          ],
+          notifications: [],
+          lastNotifications: null
+        }, { session });
+        await sendContactEmail({ contactId: String(saved._id), details: saved }, { session });
+        return saved;
       });
     } catch (error) {
       if (error?.code === 11000) {
@@ -119,8 +125,10 @@ export async function sendContact(req, res) {
 
     const { notifications, notificationsAudit } = await notifyContact(contact);
 
-    await appendContactNotifications(String(contact._id), notificationsAudit);
-    await updateContactLastNotifications(String(contact._id), notifications);
+    await appendContactNotifications(String(contact._id), notificationsAudit).catch(error =>
+      logger.exception("contact.email_audit_failed", error, { contactId: String(contact._id) }));
+    await updateContactLastNotifications(String(contact._id), notifications).catch(error =>
+      logger.exception("contact.email_projection_failed", error, { contactId: String(contact._id) }));
 
     const anySent = notifications.email.sent;
 

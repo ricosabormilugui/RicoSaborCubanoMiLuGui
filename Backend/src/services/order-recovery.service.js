@@ -11,7 +11,6 @@ import { buildPaymentSettingsFromEnv, getEnabledPaymentMethods } from "./payment
 import { paymentExpiresAtForOrder, requiresPaymentDeadline } from "./order-payment-reservation.service.js";
 import { noticeHoursMessage, validateOrderFulfillment } from "./order-rules.service.js";
 import { notifyOrderOwner } from "./user-notification.service.js";
-import { sendOrderStatusEmail } from "./email.service.js";
 import { logger } from "../lib/logger.js";
 
 const ordersCollection = () => getCollection(process.env.MONGODB_ORDERS_COLLECTION ?? process.env.ORDERS_COLLECTION ?? "orders");
@@ -271,7 +270,7 @@ export async function recoverOrder(orderId, raw, { key, actor, now = new Date() 
   }
 }
 
-export async function deliverOrderRecovery(event, { notify = notifyOrderOwner, send = sendOrderStatusEmail } = {}) {
+export async function deliverOrderRecovery(event, { notify = notifyOrderOwner } = {}) {
   if (!event.message) return event.deliveryState ? { deliveryState: event.deliveryState } : {};
   const events = await recoveryEvents();
   const startedAt = new Date();
@@ -283,7 +282,6 @@ export async function deliverOrderRecovery(event, { notify = notifyOrderOwner, s
   }, { $set: { deliveryState: "sending", deliveryStartedAt: startedAt } }, { returnDocument: "before" });
   if (!previous) return { deliveryState: (await events.findOne({ _id: event._id }))?.deliveryState };
   let notificationFailed = false;
-  let email;
   const note = event.mode === "paid"
     ? "Hemos recuperado tu pedido y verificado el pago."
     : "Hemos recuperado tu pedido. Revísalo y completa el pago dentro del nuevo plazo.";
@@ -293,18 +291,7 @@ export async function deliverOrderRecovery(event, { notify = notifyOrderOwner, s
     notificationFailed = true;
     logger.exception("order.recovery.notification_failed", error, { orderId: event.orderId });
   }
-  try {
-    email = await send(event.message, {
-      status: event.message.status, statusNote: note, recovery: true,
-      event: "order.recovery", occurrence: String(event._id)
-    });
-  } catch (error) {
-    logger.exception("order.recovery.email_failed", error, { orderId: event.orderId });
-  }
-  const emailOk = email?.sent || email?.warning === "email-no-recipient";
-  const deliveryState = notificationFailed || !emailOk ? "review" : "processed";
-  await events.updateOne({ _id: event._id, deliveryStartedAt: startedAt }, {
-    $set: { deliveryState, ...(email ? { email } : {}) }
-  });
-  return { deliveryState, ...(email ? { email } : {}) };
+  const deliveryState = notificationFailed ? "review" : "processed";
+  await events.updateOne({ _id: event._id, deliveryStartedAt: startedAt }, { $set: { deliveryState } });
+  return { deliveryState };
 }

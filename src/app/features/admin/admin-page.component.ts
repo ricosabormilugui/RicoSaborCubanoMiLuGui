@@ -106,11 +106,15 @@ import { formatPaymentDeadline } from '../../core/config/shipping.config';
                 <input
                   type="checkbox"
                   [checked]="isPaid(order)"
-                  (change)="onPaymentChange(order, $event, paymentNote.value)" />
+                  (change)="onPaymentChange(order, $event, paymentNote.value, confirmOrderOption.checked)" />
                 <span>Pago confirmado</span>
               </label>
               <small class="payment-hint">{{ isPaid(order) ? 'Pagado' : 'Pendiente de pago' }} · Método: {{ paymentLabel(order) }}</small>
             </div>
+            <label class="payment-check" [hidden]="order.status !== 'nuevo' || isPaid(order)">
+              <input #confirmOrderOption type="checkbox" checked />
+              <span>Confirmar también el pedido</span>
+            </label>
             <input #paymentNote placeholder="Nota de pago (opcional)" />
           </div>
 
@@ -153,7 +157,7 @@ import { formatPaymentDeadline } from '../../core/config/shipping.config';
     `.status-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.55rem}`,
     `.payment-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,320px);gap:.55rem;margin:.6rem 0;padding:.6rem;border:1px solid var(--border-soft);border-radius:10px;background:var(--surface-0)}`,
     `.payment-main{display:grid;gap:.2rem}`,
-    `.payment-check{display:flex;align-items:center;gap:.45rem;font-weight:700}`,
+    `.payment-check{display:flex;align-items:center;gap:.45rem;font-weight:700}.payment-check[hidden]{display:none}`,
     `.payment-hint{color:var(--text-soft)}`,
     `.icon-delete{border:1px solid color-mix(in srgb,var(--error-text) 45%,var(--border-soft));background:transparent;color:var(--error-text);border-radius:8px;width:32px;height:32px;cursor:pointer;line-height:1}`,
     `.order p,.order li,.order h3,.order small,.order strong{color:inherit}`,
@@ -241,15 +245,15 @@ export class AdminPageComponent {
     return (order.payment?.status ?? order.paymentStatus) === 'paid';
   }
 
-  onPaymentChange(order: AdminOrder, event: Event, note: string): void {
+  onPaymentChange(order: AdminOrder, event: Event, note: string, confirmOrder = false): void {
     const input = event.target as HTMLInputElement;
     const checked = input.checked;
     // Keep the actual payment state visible while the confirmation/API is pending.
     input.checked = this.isPaid(order);
-    void this.togglePayment(order, checked, note);
+    void this.togglePayment(order, checked, note, confirmOrder && order.status === 'nuevo');
   }
 
-  async togglePayment(order: AdminOrder, checked: boolean, note: string): Promise<void> {
+  async togglePayment(order: AdminOrder, checked: boolean, note: string, confirmOrder = false): Promise<void> {
     if (!checked && this.isPaid(order) && !await this.confirmDialog.open({
       title: 'Marcar como pendiente de pago', message: 'Vas a retirar la confirmación de pago de este pedido. ¿Deseas continuar?',
       confirmText: 'Marcar pendiente', variant: 'danger'
@@ -257,7 +261,7 @@ export class AdminPageComponent {
     const id = this.notifications.loading('Actualizando pago…', order.orderId, { key: 'order-payment:' + order.orderId });
     try {
       const nextStatus = checked ? 'paid' : 'pending';
-      const result = await this.adminOrders.updatePayment(order.orderId, nextStatus, note, checked);
+      const result = await this.adminOrders.updatePayment(order.orderId, nextStatus, note, checked, checked && confirmOrder);
       if (checked && !result.notifications.email.sent) {
         this.notifications.warning('Pago confirmado sin aviso por email', getUserFriendlyError(result.notifications.email.warning, 'No se pudo enviar el correo.'), { id });
       } else {

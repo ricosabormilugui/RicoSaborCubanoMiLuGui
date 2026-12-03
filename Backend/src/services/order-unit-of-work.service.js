@@ -9,7 +9,8 @@ export async function commitOrderUnitOfWork(order, {
   customerUpserter = upsertCustomerFromOrder,
   stockAdjuster = applyOrderStockAdjustments,
   orderSaver = saveOrder,
-  notificationWriter = notifyOrderOwner
+  notificationWriter = notifyOrderOwner,
+  emailWriter
 } = {}) {
   const linkedCustomer = await customerUpserter(order, { marketingConsent, session });
   if (linkedCustomer?._id) order.customerId = String(linkedCustomer._id);
@@ -17,5 +18,6 @@ export async function commitOrderUnitOfWork(order, {
   await stockAdjuster(order.items, { session });
   await orderSaver(order, { session });
   await notificationWriter(order, { session });
+  await emailWriter?.(order, { session });
   return order;
 }

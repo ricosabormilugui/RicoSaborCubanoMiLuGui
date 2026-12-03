@@ -5,7 +5,7 @@ import { closeMongoConnection } from "./lib/mongo.js";
 import { logger } from "./lib/logger.js";
 import { emailDeliveryService } from "./services/email-delivery.service.js";
 import { updateContactLastNotifications } from "./repositories/contacts.repository.js";
-import { expireOverduePaymentReservations, startPaymentExpirationJob } from "./services/order-expiration.job.js";
+import { startPaymentExpirationJob, sweepPaymentNotifications } from "./services/order-expiration.job.js";
 
 let server;
 let shuttingDown = false;
@@ -52,10 +52,8 @@ try {
     });
     stopPaymentExpirationJob = startPaymentExpirationJob({
       sweep: async () => {
-        await Promise.allSettled([
-          expireOverduePaymentReservations().catch(error => logger.exception("order.expiration.sweep_failed", error)),
-          sweepEmailDeliveries()
-        ]);
+        await sweepPaymentNotifications();
+        await sweepEmailDeliveries();
       }
     });
   });

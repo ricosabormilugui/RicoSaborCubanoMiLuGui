@@ -30,13 +30,13 @@ function toObjectId(id) {
   return new ObjectId(id);
 }
 
-export async function createContact(contact) {
+export async function createContact(contact, { session } = {}) {
   const collection = await getContactsCollection();
   const normalized = {
     ...contact,
     email: String(contact.email ?? "").trim().toLowerCase()
   };
-  const result = await collection.insertOne(normalized);
+  const result = await collection.insertOne(normalized, { session });
   return { ...normalized, _id: result.insertedId };
 }
 
@@ -138,7 +138,7 @@ export async function markContactAsRead(id) {
   );
 }
 
-export async function addContactReply(id, message, duplicate) {
+export async function addContactReply(id, message, duplicate, { session } = {}) {
   const objectId = toObjectId(id);
   if (!objectId) return null;
 
@@ -154,7 +154,7 @@ export async function addContactReply(id, message, duplicate) {
         messages: message
       }
     },
-    { returnDocument: "after" }
+    { returnDocument: "after", session }
   );
 }
 

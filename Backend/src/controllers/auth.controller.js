@@ -1,3 +1,5 @@
+import { runMongoTransaction } from "../lib/mongo.js";
+import { sendOperationalEmail } from "../services/email.service.js";
 import { hashPassword, signToken, verifyPassword } from "../lib/auth.js";
 import { getRequiredEnv } from "../lib/env.js";
 import { validatePassword } from "../lib/password-policy.js";
@@ -33,7 +35,11 @@ export async function registerCustomer(req, res) {
     }
 
     const passwordHash = hashPassword(password);
-    const user = await createUser({ fullName, email, passwordHash, role: "customer" });
+    const user = await runMongoTransaction(async session => {
+      const created = await createUser({ fullName, email, passwordHash, role: "customer" }, { session });
+      await sendOperationalEmail("account.welcome", created, { session });
+      return created;
+    });
     const linkedOrders = await linkGuestOrdersByEmailToUser(user.email, String(user._id));
 
     return res.status(201).json({

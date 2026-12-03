@@ -579,7 +579,7 @@ test("motor de cupones en MongoDB desechable con transacciones", { skip: process
     const fakeDelivery = { notify: async () => { notifications++; }, send: async () => { sent++; } };
     await Promise.all(paidResults.map(result => deliverOrderRecovery(result.event, fakeDelivery)));
     assert.equal(notifications, 1);
-    assert.equal(sent, 1);
+    assert.equal(sent, 0);
     await assert.rejects(runRecovery(original.orderId, { reason: "otro motivo" }), { code: "RECOVERY_IDEMPOTENCY_CONFLICT" });
 
     await createExpired("f02-duplicate-ref");
@@ -624,7 +624,7 @@ test("motor de cupones en MongoDB desechable con transacciones", { skip: process
     assert.equal(delivered[0].event.inventory.action, "no_adjustment");
     assert.deepEqual(await deliverOrderRecovery(delivered[0].event, fakeDelivery), { deliveryState: "not_required" });
     assert.equal(notifications, 1);
-    assert.equal(sent, 1);
+    assert.equal(sent, 0);
 
     await createExpired("f02-paid-shortage", { deliveryDate: past });
     const stockless = await runRecovery("f02-paid-shortage");

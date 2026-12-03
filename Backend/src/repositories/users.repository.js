@@ -34,7 +34,7 @@ export async function findUserByEmail(email, { session } = {}) {
   return collection.findOne({ email: normalizedEmail }, { session });
 }
 
-export async function createUser({ fullName, email, passwordHash, role = "customer" }) {
+export async function createUser({ fullName, email, passwordHash, role = "customer" }, { session } = {}) {
   const collection = await getUsersCollection();
   const user = {
     fullName: String(fullName ?? "").trim(),
@@ -45,7 +45,7 @@ export async function createUser({ fullName, email, passwordHash, role = "custom
     createdAt: new Date().toISOString()
   };
 
-  const result = await collection.insertOne(user);
+  const result = await collection.insertOne(user, { session });
   return { ...user, _id: result.insertedId };
 }
 

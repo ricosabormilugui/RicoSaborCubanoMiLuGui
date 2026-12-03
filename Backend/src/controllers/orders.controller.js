@@ -20,7 +20,7 @@ import { findProductById, OrderStockError } from "../repositories/products.repos
 import { DELIVERY_RULES, normalizePostalCode } from "../config/shipping.config.js";
 import { calculateShippingQuote } from "../services/shipping.service.js";
 import { RoutingProviderError } from "../services/openrouteservice.provider.js";
-import { sendOrderStatusEmail } from "../services/email.service.js";
+import { sendOperationalEmail } from "../services/email.service.js";
 import { validateOrderFulfillment } from "../services/order-rules.service.js";
 import { calculateCanonicalOrderItems, OrderPricingError } from "../services/order-pricing.service.js";
 import { getOrderPreparationNoticeHours } from "../services/order-preparation.service.js";
@@ -45,7 +45,6 @@ import { lockCouponLifecycle } from "../repositories/coupons.repository.js";
 import { CouponError, couponEngineEnabled, quoteManagedCoupon, reserveManagedCoupon, resolveCouponIdentity, rememberPaidOrder } from "../services/coupons.service.js";
 
 const allowedStatuses = new Set(["nuevo", "confirmado", "preparando", "listo", "enviado", "entregado", "cancelado", "anulado"]);
-const notifyStatuses = new Set(["confirmado", "preparando", "listo", "enviado"]);
 
 function normalizeCouponCode(value) {
   const code = String(value ?? "").trim().toUpperCase().replace(/\s+/g, "");
@@ -407,7 +406,7 @@ async function createOrderWithinTransaction({ payload, auth, idempotencyKey, req
     statusHistory: [{ status: "nuevo", at: createdAt, note: null, signature: null }]
   };
 
-  await commitOrderUnitOfWork(order, { session, marketingConsent });
+  await commitOrderUnitOfWork(order, { session, marketingConsent, emailWriter: sendOrderEmail });
   if (couponSnapshot) await reserveManagedCoupon(order, couponSnapshot, aliases, session);
   if (managedCoupons && order.paymentStatus === "paid") await rememberPaidOrder(order, session);
   return order;
@@ -601,20 +600,16 @@ export async function updateOrderStatusForAdmin(req, res) {
         ? String(deliverySignature).trim()
         : null,
       updatedBy: req.auth?.email ?? "admin"
+    }, {
+      emailWriter: (order, options) => notifyCustomerOrderStatus(order, { status, statusNote }, options)
     });
 
     if (!updated) return res.status(409).json({ message: "El pedido cambió. Actualiza la lista antes de continuar." });
 
-    const notifications = notifyStatuses.has(status)
-      ? await notifyCustomerOrderStatus(updated, {
-        status,
-        statusNote: statusNote ?? null
-      })
-      : {
-        email: emailResult("skipped", "status-not-notified", { event: "order.status" })
-      };
+    const notifications = await notifyCustomerOrderStatus(updated, { status, statusNote });
 
-    await appendOrderNotifications(orderId, buildNotificationHistory(notifications));
+    await appendOrderNotifications(orderId, buildNotificationHistory(notifications)).catch(error =>
+      logger.exception("order.status.email_audit_failed", error, { orderId }));
 
     const refreshedOrder = await findOrderById(orderId);
 
@@ -648,6 +643,7 @@ export async function updateOrderPaymentForAdmin(req, res) {
     const { orderId } = req.params;
     const paymentStatus = String(req.body?.paymentStatus ?? "").trim();
     const notifyCustomer = Boolean(req.body?.notifyCustomer ?? true);
+    const confirmOrder = paymentStatus === "paid" && req.body?.confirmOrder === true;
     const note = String(req.body?.note ?? "").trim();
     const allowed = new Set(["pending", "paid", "rejected", "refunded", "failed", "cancelled"]);
     if (!allowed.has(paymentStatus)) return res.status(400).json({ error: "Invalid paymentStatus" });
@@ -674,7 +670,7 @@ export async function updateOrderPaymentForAdmin(req, res) {
       status: paymentStatus,
       note,
       confirmedAt: paymentStatus === "paid" ? new Date().toISOString() : null
-    }, { paymentUpdatedBy: req.auth?.email ?? "admin" });
+    }, { paymentUpdatedBy: req.auth?.email ?? "admin" }, { notifyCustomer, confirmOrder });
     if (!updated) {
       return res.status(409).json({
         error: "No se puede cambiar el pago de este pedido. Comprueba su estado o usa la recuperación administrativa.",
@@ -682,15 +678,13 @@ export async function updateOrderPaymentForAdmin(req, res) {
       });
     }
     const email = notifyCustomer && paymentStatus === "paid"
-      ? await sendOrderStatusEmail(updated, {
-        event: "order.payment_confirmed",
-        occurrence: updated.paymentConfirmedAt ?? updated.payment?.confirmedAt,
-        status: updated.status,
-        statusNote: `Pago confirmado. ${note}`.trim()
+      ? await sendOperationalEmail("order.payment_confirmed", updated, {
+        occurrence: updated.paymentConfirmedAt ?? updated.payment?.confirmedAt
       })
       : emailResult("skipped", "payment-not-notified");
     email.event = "order.payment_confirmed";
-    await appendOrderNotifications(orderId, buildNotificationHistory({ email }));
+    await appendOrderNotifications(orderId, buildNotificationHistory({ email })).catch(error =>
+      logger.exception("order.payment.email_audit_failed", error, { orderId }));
     return res.status(200).json({ ok: true, order: updated, notifications: { email } });
   } catch (error) {
     if (error instanceof PaymentNotConfirmableError) return res.status(409).json({ error: error.message, code: error.code });

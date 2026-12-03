@@ -1,3 +1,4 @@
+import { sendOperationalEmail, sendOrderStatusEmail } from "../services/email.service.js";
 import { hasLegacyCoupon } from "../config/coupons.config.js";
 import { changeRedemption, couponRedemptions, lockCouponLifecycle } from "./coupons.repository.js";
 import { acceptsPaidCount, countPaidOrders, couponEligibility, couponEngineEnabled, rememberPaidOrder, revokeOrderRewards, rewardCompletedOrder } from "../services/coupons.service.js";
@@ -131,7 +132,8 @@ export async function updateOrderStatus(orderId, nextStatus, metadata = {}, {
   collectionProvider = getOrdersCollection,
   prepare = prepareNotifications,
   runTransaction = runMongoTransaction,
-  notificationWriter = notifyOrderOwner
+  notificationWriter = notifyOrderOwner,
+  emailWriter
 } = {}) {
   const collection = await collectionProvider();
   await prepare();
@@ -148,7 +150,8 @@ export async function updateOrderStatus(orderId, nextStatus, metadata = {}, {
         updatedBy: metadata.updatedBy ?? "admin"
       },
       collection,
-      runTransaction
+      runTransaction,
+      emailWriter
     });
     if (released) {
       await notificationWriter(released, { session: undefined });
@@ -184,7 +187,10 @@ export async function updateOrderStatus(orderId, nextStatus, metadata = {}, {
     );
 
     if (result && reward) await rewardCompletedOrder(result, session);
-    if (result) await notificationWriter(result, { session });
+    if (result) {
+      await notificationWriter(result, { session });
+      await emailWriter?.(result, { session });
+    }
     return result;
   });
 }
@@ -241,15 +247,21 @@ export class PaymentNotConfirmableError extends Error {
   }
 }
 
-export async function confirmOrderPayment(orderId, paymentUpdate = {}, metadata = {}, { now = new Date() } = {}) {
+export async function confirmOrderPayment(orderId, paymentUpdate = {}, metadata = {}, { now = new Date(), notifyCustomer = false, confirmOrder = false } = {}) {
   const collection = await getOrdersCollection();
   const nowIso = now.toISOString();
   return runMongoTransaction(async (session) => {
     const managedCoupons = couponEngineEnabled();
     if (managedCoupons) await lockCouponLifecycle(session);
+    const previous = confirmOrder && paymentUpdate.status === "paid"
+      ? await collection.findOne({ orderId, status: "nuevo" }, { session, projection: { _id: 1 } })
+      : null;
+    const combined = Boolean(previous);
+    const confirmedAt = paymentUpdate.confirmedAt ?? nowIso;
     const result = await collection.findOneAndUpdate(
       {
         orderId,
+        ...(combined ? { status: "nuevo" } : {}),
         inventoryReleasedAt: null,
         status: { $nin: VOID_ORDER_STATUSES },
         $and: [
@@ -274,8 +286,11 @@ export async function confirmOrderPayment(orderId, paymentUpdate = {}, metadata 
           ...(paymentUpdate.note ? { "payment.note": paymentUpdate.note } : {}),
           ...(paymentUpdate.confirmedAt ? { "payment.confirmedAt": paymentUpdate.confirmedAt, paymentConfirmedAt: paymentUpdate.confirmedAt } : {}),
           ...metadata,
+          ...(combined ? { status: "confirmado", paymentOrderConfirmedAt: confirmedAt,
+            paymentConfirmedAt: confirmedAt, "payment.confirmedAt": confirmedAt } : {}),
           updatedAt: nowIso
-        }
+        },
+        ...(combined ? { $push: { statusHistory: { status: "confirmado", at: confirmedAt, note: null, signature: null } } } : {})
       },
       { returnDocument: "after", session }
     );
@@ -291,6 +306,10 @@ export async function confirmOrderPayment(orderId, paymentUpdate = {}, metadata 
       }
       if (managedCoupons || result.couponSnapshot || result.lastRecovery) await rememberPaidOrder(result, session);
       if (managedCoupons) await rewardCompletedOrder(result, session);
+      if (combined) await notifyOrderOwner(result, { session });
+      if (notifyCustomer) await sendOperationalEmail("order.payment_confirmed", result, {
+        session, occurrence: result.paymentConfirmedAt ?? result.payment?.confirmedAt
+      });
     }
     if (result) {
       logger.info("order.payment.confirmed", { orderId });
@@ -299,9 +318,9 @@ export async function confirmOrderPayment(orderId, paymentUpdate = {}, metadata 
   });
 }
 
-export async function updateOrderPayment(orderId, paymentUpdate = {}, metadata = {}) {
+export async function updateOrderPayment(orderId, paymentUpdate = {}, metadata = {}, options = {}) {
   if (paymentUpdate.status === "paid") {
-    return confirmOrderPayment(orderId, paymentUpdate, metadata);
+    return confirmOrderPayment(orderId, paymentUpdate, metadata, options);
   }
   const collection = await getOrdersCollection();
   const now = new Date().toISOString();
@@ -341,7 +360,7 @@ export async function listExpiredPendingPaymentOrders({ now = new Date(), limit 
   }).project({ orderId: 1 }).limit(limit).toArray();
 }
 
-export async function expirePaymentReservation(orderId, { now = new Date() } = {}) {
+export async function expirePaymentReservation(orderId, { now = new Date(), queueEmails = false } = {}) {
   const collection = await getOrdersCollection();
   const nowIso = now.toISOString();
   const expired = await voidOrderAndReleaseInventory(orderId, {
@@ -357,6 +376,10 @@ export async function expirePaymentReservation(orderId, { now = new Date() } = {
     updatedBy: "scheduler",
     collection,
     runTransaction: runMongoTransaction,
+    emailWriter: queueEmails ? async (order, { session }) => {
+      const occurrence = order.inventoryReleasedAt;
+      await sendOrderStatusEmail(order, { status: "cancelado", event: "order.expired", occurrence }, { session });
+    } : undefined,
     now
   });
   if (expired) {

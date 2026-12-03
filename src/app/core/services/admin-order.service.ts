@@ -123,14 +123,14 @@ export class AdminOrderService {
     if (!response.ok) throw new Error('No fue posible borrar el pedido.');
   }
 
-  async updatePayment(orderId: string, paymentStatus: string, note = "", notifyCustomer = true): Promise<UpdatePaymentResult> {
+  async updatePayment(orderId: string, paymentStatus: string, note = "", notifyCustomer = true, confirmOrder = false): Promise<UpdatePaymentResult> {
     const response = await fetch(`${this.apiBase}/admin/orders/${encodeURIComponent(orderId)}/payment`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${this.auth.token()}`
       },
-      body: JSON.stringify({ paymentStatus, note, notifyCustomer })
+      body: JSON.stringify({ paymentStatus, note, notifyCustomer, confirmOrder })
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));

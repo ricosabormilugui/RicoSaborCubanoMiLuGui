@@ -79,6 +79,25 @@ export async function sendResendEmail(payload, id, { env = process.env, request 
   };
 }
 
+const retiredPolicy = { $or: [
+  { event: { $in: ["order.payment_reminder", "order.expired_admin", "order.recovery", "contact.acknowledged"] } },
+  { event: "order.status", $or: [
+    { occurrence: "delivered" },
+    { "payload.subject": / (?:está en preparación|ha sido entregado)$/i }
+  ] }
+] };
+
+async function skipRetired(collection, now, id) {
+  await collection.updateMany({
+    ...(id ? { _id: id } : {}),
+    state: { $in: ACTIVE_STATES },
+    ...retiredPolicy
+  }, {
+    $set: { state: "skipped", error: "email-policy-retired", updatedAt: now, settledAt: now, nextAttemptAt: null },
+    $unset: { leaseId: "", payload: "" }
+  });
+}
+
 export function createEmailDeliveryService({
   collectionProvider = getDeliveries, transport = sendResendEmail, clock = () => new Date(), env = process.env
 } = {}) {
@@ -86,14 +105,23 @@ export function createEmailDeliveryService({
     const now = clock();
     // An expired lease can only be reclaimed within Resend's idempotency window.
     const job = await collection.findOneAndUpdate({
-      _id: id, state: { $in: ACTIVE_STATES }, nextAttemptAt: { $lte: now }, expiresAt: { $gt: now },
+      _id: id, state: { $in: ACTIVE_STATES }, nextAttemptAt: { $lte: now },
+      $or: [{ attempts: 0 }, { expiresAt: { $gt: now } }],
+      $nor: [retiredPolicy],
       $expr: { $lt: ["$attempts", "$maxAttempts"] },
       ...(ephemeralPayload ? {} : { payload: { $exists: true } })
-    }, {
-      $set: { state: "pending", leaseId: randomUUID(), nextAttemptAt: new Date(now.getTime() + LEASE_MS), lastAttemptAt: now, updatedAt: now },
-      $inc: { attempts: 1 }
-    }, { returnDocument: "after" });
-    if (!job) return publicResult(await collection.findOne({ _id: id }));
+    }, [{
+      $set: {
+        state: "pending", leaseId: randomUUID(), nextAttemptAt: new Date(now.getTime() + LEASE_MS),
+        lastAttemptAt: now, updatedAt: now,
+        expiresAt: { $cond: [{ $eq: ["$attempts", 0] }, new Date(now.getTime() + RETRY_WINDOW_MS), "$expiresAt"] },
+        attempts: { $add: ["$attempts", 1] }
+      }
+    }], { returnDocument: "after" });
+    if (!job) {
+      await skipRetired(collection, now, id);
+      return publicResult(await collection.findOne({ _id: id }));
+    }
 
     const result = await transport(ephemeralPayload ?? job.payload, job._id, { env });
     const finishedAt = clock();
@@ -116,7 +144,7 @@ export function createEmailDeliveryService({
     return publicResult(finished ?? await collection.findOne({ _id: id }));
   }
 
-  async function deliver({ event, entityId, occurrence = "", role, recipient, payload, skip, failure, singleAttempt = false }) {
+  async function record({ event, entityId, occurrence = "", role, recipient, payload, skip, failure, singleAttempt = false }, { session } = {}) {
     const address = String(recipient ?? "").trim();
     const effectiveRecipient = env.APP_ENV?.trim().toLowerCase() === "staging" ? String(env.STAGING_EMAIL_TO ?? "").trim() : address;
     const id = hash(JSON.stringify([event, String(entityId), String(occurrence), role, address.toLowerCase(), effectiveRecipient.toLowerCase()]));
@@ -133,26 +161,38 @@ export function createEmailDeliveryService({
       expiresAt: new Date(now.getTime() + RETRY_WINDOW_MS),
       ...(reason ? { settledAt: now } : !singleAttempt ? { payload: JSON.parse(JSON.stringify(payload)) } : {})
     };
+    const collection = await collectionProvider();
+    await collection.updateOne({ _id: id }, { $setOnInsert: job }, { upsert: true, session }).catch(error => {
+      if (session || error?.code !== 11000) throw error;
+    });
+    return { collection, id };
+  }
+
+  async function enqueue(descriptor, session) {
+    const { collection, id } = await record(descriptor, { session });
+    return publicResult(await collection.findOne({ _id: id }, { session }));
+  }
+
+  async function deliver(descriptor) {
+    let id;
     try {
-      const collection = await collectionProvider();
-      await collection.updateOne({ _id: id }, { $setOnInsert: job }, { upsert: true }).catch(error => {
-        if (error?.code !== 11000) throw error;
-      });
-      return await attempt(collection, id, singleAttempt ? payload : undefined);
+      const recorded = await record(descriptor);
+      id = recorded.id;
+      return await attempt(recorded.collection, id, descriptor.singleAttempt ? descriptor.payload : undefined);
     } catch (error) {
-      // A store failure must never fall back to an untracked HTTP send.
-      logger.warn("email.delivery.store_failed", { event, entityId: String(entityId), code: Number(error?.code) || undefined });
-      return emailResult("failed", "email-audit-unavailable", { role, deliveryId: id });
+      logger.warn("email.delivery.store_failed", { event: descriptor.event, entityId: String(descriptor.entityId), code: Number(error?.code) || undefined });
+      return emailResult("failed", "email-audit-unavailable", { role: descriptor.role, deliveryId: id });
     }
   }
 
   async function retryDue({ limit = 20 } = {}) {
     const collection = await collectionProvider();
     const now = clock();
+    await skipRetired(collection, now);
     await collection.updateMany({
       state: { $in: ACTIVE_STATES }, nextAttemptAt: { $lte: now },
       $or: [
-        { expiresAt: { $lte: now } },
+        { attempts: { $gt: 0 }, expiresAt: { $lte: now } },
         { $expr: { $gte: ["$attempts", "$maxAttempts"] } },
         { singleAttempt: true, createdAt: { $lte: new Date(now.getTime() - LEASE_MS) } }
       ]
@@ -161,7 +201,8 @@ export function createEmailDeliveryService({
       $unset: { leaseId: "", payload: "" }
     });
     const jobs = await collection.find({
-      state: { $in: ACTIVE_STATES }, nextAttemptAt: { $lte: now }, expiresAt: { $gt: now }, payload: { $exists: true }
+      state: { $in: ACTIVE_STATES }, nextAttemptAt: { $lte: now }, payload: { $exists: true },
+      $or: [{ attempts: 0 }, { expiresAt: { $gt: now } }]
     }).sort({ nextAttemptAt: 1 }).limit(limit).toArray();
     const results = [];
     for (const job of jobs) {
@@ -179,7 +220,7 @@ export function createEmailDeliveryService({
     return (await collection.find({ event, entityId: String(entityId) }).sort({ createdAt: -1 }).toArray()).map(publicResult);
   }
 
-  return { deliver, retryDue, findResults };
+  return { enqueue, deliver, retryDue, findResults };
 }
 
 export const emailDeliveryService = createEmailDeliveryService();

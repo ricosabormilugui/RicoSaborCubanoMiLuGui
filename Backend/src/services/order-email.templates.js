@@ -771,3 +771,24 @@ export function buildPasswordResetEmail({ fullName, resetUrl, expiresInMinutes }
     text
   };
 }
+export function buildOperationalEmail(kind, entity, options = {}) {
+  const orderId = entity.orderId;
+  const customerName = entity.customer?.fullName ?? entity.fullName ?? "cliente";
+  const combined = Boolean(entity.paymentOrderConfirmedAt && entity.paymentOrderConfirmedAt === entity.paymentConfirmedAt);
+  const copy = {
+    "account.welcome": () => [`Bienvenido a ${BRAND_CONFIG.name}`, `Hola ${customerName}. Tu cuenta ya está disponible para consultar tus pedidos.`],
+    "order.payment_confirmed": () => [
+      `${combined ? "Pago y pedido confirmados" : "Pago confirmado"} · Pedido #${orderId}`,
+      `Hemos verificado el pago de tu pedido #${orderId}. Importe del pedido: ${formatCurrency(entity.total)}.${combined ? " Tu pedido está confirmado." : ""}`
+    ]
+  };
+  const [subject, message] = copy[kind]();
+  return {
+    subject,
+    text: `${message}\n\n${buildEmailFooterText({ orderId })}`,
+    html: wrapEmail({
+      preheader: message, heading: subject, env: options.env, orderId,
+      bodyHtml: `<p style="margin:0 0 16px;">${escapeHtml(message)}</p>`
+    })
+  };
+}

@@ -24,6 +24,7 @@ export async function voidOrderAndReleaseInventory(orderId, {
   stockRestorer = restoreOrderStockAdjustments,
   couponReleaser = releaseFirstOrderCouponIfOwnedByOrder,
   customerCounterReverter = revertCustomerOrderCounters,
+  emailWriter,
   now = new Date()
 } = {}) {
   if (!orderId || !collection || !runTransaction) return null;
@@ -95,7 +96,7 @@ export async function voidOrderAndReleaseInventory(orderId, {
       reason
     });
 
-    return {
+    const updated = {
       ...previous,
       status: nextStatus,
       paymentStatus: nextPaymentStatus ?? previous.paymentStatus,
@@ -109,5 +110,7 @@ export async function voidOrderAndReleaseInventory(orderId, {
       updatedAt: nowIso,
       ...extraSet
     };
+    await emailWriter?.(updated, { session });
+    return updated;
   });
 }
