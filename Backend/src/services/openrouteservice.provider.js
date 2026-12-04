@@ -1,4 +1,5 @@
-const ORS_BASE_URL = "https://api.openrouteservice.org";
+const GEOCODING_URL = "https://api.heigit.org/pelias/v1/search";
+const DEFAULT_ROUTING_BASE_URL = "https://api.heigit.org/openrouteservice/v2";
 const CACHE_TTL_MS = 10 * 60_000;
 const GEOCODER_RESULT_LIMIT = 10;
 const routeCache = new Map();
@@ -163,7 +164,7 @@ export async function geocodeLocation(input, { fetchImpl = fetch, onDiagnostic }
     return cached.value;
   }
 
-  const url = new URL(`${ORS_BASE_URL}/geocode/search`);
+  const url = new URL(GEOCODING_URL);
   url.searchParams.set("api_key", apiKey());
   url.searchParams.set("text", query.text);
   url.searchParams.set("boundary.country", "ES");
@@ -210,7 +211,8 @@ export async function geocodeAddress(input, options) {
 export async function requestDrivingDistanceKm(origin, destination, { fetchImpl = fetch, onDiagnostic } = {}) {
   onDiagnostic?.({ stage: "route.request", provider: "openrouteservice", origin, destination });
   const startedAt = Date.now();
-  const data = await requestJson(`${ORS_BASE_URL}/v2/directions/driving-car/geojson`, {
+  const baseUrl = (process.env.OPENROUTESERVICE_BASE_URL?.trim() || DEFAULT_ROUTING_BASE_URL).replace(/\/+$/, "");
+  const data = await requestJson(`${baseUrl}/directions/driving-car/geojson`, {
     method: "POST",
     headers: { Authorization: apiKey(), "Content-Type": "application/json" },
     body: JSON.stringify({ coordinates: [origin, destination] })

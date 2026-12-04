@@ -35,7 +35,7 @@ test("regresión Calle Liverpool: selecciona el candidato coherente y enruta [lo
   const fetchImpl = async (url, options = {}) => {
     const parsedUrl = new URL(String(url));
     calls.push({ url: parsedUrl, options });
-    if (parsedUrl.pathname.includes("/geocode/search")) {
+    if (parsedUrl.pathname === "/pelias/v1/search") {
       const query = parsedUrl.searchParams.get("text");
       if (query.includes("Miguel de Cervantes")) {
         return response({ features: [feature({ label: "Paseo Miguel de Cervantes, 2, 28922 Alcorcón, Madrid, España", street: "Paseo Miguel de Cervantes", houseNumber: "2", postalCode: "28922", coordinates: [-3.828, 40.35] })] });
@@ -52,7 +52,11 @@ test("regresión Calle Liverpool: selecciona el candidato coherente y enruta [lo
   const distance = await getDrivingDistanceKm(origin, liverpoolQuery, { fetchImpl, onDiagnostic: (event) => diagnostics.push(event) });
 
   assert.equal(distance, 1.25);
-  assert.equal(calls.filter(({ url }) => url.pathname.includes("/geocode/search")).length, 2);
+  assert.deepEqual(calls.slice(0, 2).map(({ url }) => url.origin + url.pathname), [
+    "https://api.heigit.org/pelias/v1/search",
+    "https://api.heigit.org/pelias/v1/search"
+  ]);
+  assert.equal(calls[1].url.searchParams.get("api_key"), "test-key");
   assert.match(calls[1].url.searchParams.get("text"), /Calle Liverpool 6, 28922, Alcorcón, Madrid, España/);
   assert.equal(calls[1].url.searchParams.get("size"), "10");
   const routeBody = JSON.parse(calls.find(({ url }) => url.pathname.includes("/directions/"))?.options.body);
@@ -70,6 +74,23 @@ test("regresión Calle Liverpool: selecciona el candidato coherente y enruta [lo
     latitude: 40.349
   });
   assert.equal(diagnostics.find((event) => event.stage === "route.result")?.distanceKm, 1.25);
+});
+
+test("routing utiliza la base configurada sin duplicar la versión", async (t) => {
+  const previousBase = process.env.OPENROUTESERVICE_BASE_URL;
+  t.after(() => {
+    if (previousBase === undefined) delete process.env.OPENROUTESERVICE_BASE_URL;
+    else process.env.OPENROUTESERVICE_BASE_URL = previousBase;
+  });
+  process.env.OPENROUTESERVICE_BASE_URL = "https://routing.example/openrouteservice/v2/";
+
+  await requestDrivingDistanceKm([-3.828, 40.35], [-3.827, 40.349], {
+    fetchImpl: async (url, options) => {
+      assert.equal(url, "https://routing.example/openrouteservice/v2/directions/driving-car/geojson");
+      assert.equal(options.headers.Authorization, "test-key");
+      return response({ features: [{ properties: { summary: { distance: 1_250 } } }] });
+    }
+  });
 });
 
 test("una dirección válida completa devuelve sus coordenadas", async () => {
