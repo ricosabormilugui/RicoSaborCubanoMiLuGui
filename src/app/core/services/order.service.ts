@@ -22,6 +22,7 @@ export interface SubmitOrderResponse {
   warning?: string;
   paymentExpiresAt?: string | null;
   paymentStatus?: string;
+  orderStatus?: string;
   coupon?: ConfirmedCoupon;
   extraFillings?: ConfirmedExtraFilling[];
   total?: number;
@@ -160,6 +161,7 @@ export class OrderService {
         totals?: { total?: number };
         paymentExpiresAt?: string | null;
         paymentStatus?: string;
+        orderStatus?: string;
       }>(this.backendEndpoint, {
         method: 'POST',
         headers: {
@@ -186,6 +188,7 @@ export class OrderService {
         warning: warningParts.length ? warningParts.join(' | ') : undefined,
         paymentExpiresAt: data.paymentExpiresAt ?? null,
         paymentStatus: data.paymentStatus,
+        orderStatus: data.orderStatus,
         coupon: data.coupon?.valid ? data.coupon : undefined,
         extraFillings: data.extraFillings,
         total: data.totals?.total

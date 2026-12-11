@@ -1,5 +1,7 @@
 import { BRAND_CONFIG } from "../config/brand.config.js";
+import { BIZUM_RECEIPT_NOTICE, buildBizumReceiptLinks, isPendingBizum } from "../../../shared/bizum-receipt.mjs";
 import {
+  CONTACT_CONFIG,
   buildOrderWhatsAppUrl,
   buildSalesMailtoUrl,
   getPublicWebUrl,
@@ -449,6 +451,24 @@ function buttonCell(href, label, background) {
   return `<a href="${escapeHtml(href)}" style="display:inline-block;background:${background};color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;line-height:1.3;padding:12px 18px;border-radius:999px;">${escapeHtml(label)}</a>`;
 }
 
+function bizumReceiptHtml({ email, whatsapp }) {
+  return `
+    <p style="margin:12px 0 10px;">${BIZUM_RECEIPT_NOTICE}</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+      ${email ? `<tr><td style="padding-bottom:8px;">${buttonCell(email, "✉ Enviar justificante por email", EMAIL_THEME.brandBlue)}</td></tr>` : ""}
+      ${whatsapp ? `<tr><td>${buttonCell(whatsapp, "💬 Enviar justificante por WhatsApp", "#146c43")}</td></tr>` : ""}
+    </table>
+  `;
+}
+
+function bizumReceiptText({ email, whatsapp }) {
+  return [
+    BIZUM_RECEIPT_NOTICE,
+    email && `Enviar justificante por email: ${email}`,
+    whatsapp && `Enviar justificante por WhatsApp: ${whatsapp}`
+  ].filter(Boolean).join("\n");
+}
+
 export function buildEmailFooterHtml({ orderId } = {}) {
   const salesEmail = getSalesEmail();
   const siteUrl = getPublicWebUrl();
@@ -591,6 +611,7 @@ export function mapOrderStatusLabel(status) {
 }
 
 export function buildCustomerOrderEmail(order, options = {}) {
+  const receiptLinks = isPendingBizum(order) ? buildBizumReceiptLinks(CONTACT_CONFIG, order.orderId) : null;
   const customerName = order.customer?.fullName ?? "cliente";
   const itemsHtml = (order.items ?? []).map(buildItemCardHtml).join("");
   const itemsText = (order.items ?? []).map(buildItemCardText).join("\n\n");
@@ -613,6 +634,7 @@ export function buildCustomerOrderEmail(order, options = {}) {
       <div style="background:${EMAIL_THEME.infoBg};border:1px solid ${EMAIL_THEME.infoBorder};border-left:4px solid ${EMAIL_THEME.banner};padding:14px 16px;margin-bottom:18px;color:${EMAIL_THEME.infoText};">
         <p style="margin:0 0 8px;"><strong>Número de pedido:</strong> ${escapeHtml(order.orderId ?? "")}</p>
         ${paymentDetailHtml(order, options)}
+        ${receiptLinks ? bizumReceiptHtml(receiptLinks) : ""}
       </div>
       ${itemsHtml}
       ${buildTotalsHtml(order)}
@@ -630,6 +652,7 @@ export function buildCustomerOrderEmail(order, options = {}) {
     `Método de pago: ${getPaymentMethodLabel(getPaymentMethod(order))}`,
     `Estado del pago: ${getPaymentStatusLabel(order)}`,
     getPaymentInstructions(order, options),
+    ...(receiptLinks ? [bizumReceiptText(receiptLinks)] : []),
     "",
     itemsText,
     "",

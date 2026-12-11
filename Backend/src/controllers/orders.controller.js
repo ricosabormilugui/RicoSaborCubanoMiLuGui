@@ -288,6 +288,7 @@ function buildCreateOrderResponse(order, { notifications, warnings = [], replay 
       const extra = item.customization?.find((option) => option.groupKey === "extraFilling");
       return extra ? [{ name: item.name, quantity: item.quantity, extra }] : [];
     }),
+    orderStatus: order.status,
     paymentStatus: order.paymentStatus ?? order.payment?.status ?? "pending",
     paymentExpiresAt: order.paymentExpiresAt ?? null,
     totals: {

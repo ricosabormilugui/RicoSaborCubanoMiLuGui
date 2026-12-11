@@ -5,10 +5,12 @@ import { RouterLink } from '@angular/router';
 import { CustomerAuthService } from '../../core/services/customer-auth.service';
 import { CustomerOrdersService, CustomerOrder } from '../../core/services/customer-orders.service';
 import { ActiveIdentityService } from '../../core/services/active-identity.service';
+import { BizumReceiptComponent } from '../../shared/ui/bizum-receipt.component';
+import { isPendingBizum } from '../../../../shared/bizum-receipt.mjs';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, BizumReceiptComponent],
   template: `
     <section class="card">
       <h1>Mis pedidos</h1>
@@ -40,6 +42,9 @@ import { ActiveIdentityService } from '../../core/services/active-identity.servi
             </li>
           </ul>
           <p *ngIf="order.notes"><strong>Notas:</strong> {{ order.notes }}</p>
+          @if (isPendingBizum(order)) {
+            <app-bizum-receipt [orderId]="order.orderId" />
+          }
         </article>
 
         <p *ngIf="!orders().length && !error()">Aún no tienes pedidos asociados a tu cuenta.</p>
@@ -49,6 +54,7 @@ import { ActiveIdentityService } from '../../core/services/active-identity.servi
   styles: [`.order{border:1px solid var(--border-soft);border-radius:12px;padding:.9rem;margin-top:.8rem;background:var(--surface-1);color:var(--text-main)}.order h3,.order p,.order li,.order strong{color:inherit}.err{color:var(--error-text)}`]
 })
 export class MyOrdersPageComponent {
+  readonly isPendingBizum = isPendingBizum;
   readonly orders = signal<CustomerOrder[]>([]);
   readonly error = signal('');
   private loadToken = 0;

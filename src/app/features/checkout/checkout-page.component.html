@@ -3,6 +3,9 @@
     <div class="app-alert app-alert-success">
       Pedido recibido como <strong>pendiente de pago</strong>. Número: <strong>{{ orderId() }}</strong>
       <p>{{ selectedPaymentInstructions(orderId()) }}</p>
+      @if (showCompletedBizumReceipt()) {
+        <app-bizum-receipt [orderId]="orderId()" />
+      }
       @for (line of completedExtraFillings(); track $index) {
         <p>{{ line.quantity }} × {{ line.name }} · {{ line.extra.label }}: {{ line.extra.value }}
           @if (line.extra.totalPriceModifier) { (+{{ line.extra.totalPriceModifier | currency:'EUR' }}) }
@@ -258,6 +261,9 @@
                   </label>
                 }
               </div>
+              @if (form.controls.paymentMethod.value === 'bizum') {
+                <app-bizum-receipt />
+              }
             }
             @if (paymentSettingsLoading()) {
               <p class="meta">Cargando métodos de pago…</p>

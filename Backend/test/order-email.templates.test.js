@@ -24,6 +24,44 @@ import {
 } from "../src/config/contact.config.js";
 
 const FORBIDDEN = /PENDIENTE_CONFIGURAR|backendapi|Backend API|\bRender\b|\bNetlify\b|\bundefined\b|\bnull\b/i;
+
+test("el justificante de Bizum usa contactos corporativos y solo aparece en pedidos pendientes", () => {
+  const orderId = "MLG-Ñ & 1";
+  const options = { env: PAYMENT_ENV, log: capturingLog() };
+  const notice = "Una vez realizado el pago por Bizum, envíanos el justificante";
+  const email = buildCustomerOrderEmail(sampleOrder({ orderId }), options);
+
+  assert.ok(email.html.includes(notice));
+  assert.ok(email.text.includes(notice));
+  const mailto = new URL(email.text.match(/Enviar justificante por email: (\S+)/)[1]);
+  const whatsapp = new URL(email.text.match(/Enviar justificante por WhatsApp: (\S+)/)[1]);
+  assert.equal(mailto.pathname, getSalesEmail());
+  assert.equal(mailto.searchParams.get("subject"), `Justificante de pago Bizum — Pedido #${orderId}`);
+  assert.match(mailto.searchParams.get("body"), /\r\n\r\nAdjunto/);
+  assert.ok(mailto.searchParams.get("body").includes(`#${orderId}`));
+  assert.equal(whatsapp.origin, "https://wa.me");
+  assert.equal(whatsapp.pathname, `/${getWhatsAppPhone()}`);
+  assert.equal(whatsapp.searchParams.get("text"), `Hola, adjunto el justificante del pago por Bizum correspondiente al pedido #${orderId}`);
+  assert.ok(email.html.includes(mailto.href.replace("&body=", "&amp;body=")));
+  assert.ok(email.html.includes(whatsapp.href));
+
+  const generic = buildCustomerOrderEmail(sampleOrder({ orderId: "" }), options);
+  assert.match(generic.text, /subject=Justificante%20de%20pago%20Bizum&body=/);
+  assert.match(generic.text, /\?text=Hola%2C%20adjunto%20el%20justificante%20del%20pago%20por%20Bizum\n/);
+
+  for (const overrides of [
+    { status: "cancelado" },
+    { status: "anulado" },
+    { payment: { method: "bizum", status: "paid" } },
+    { payment: { method: "bizum", status: "cancelled" } },
+    { payment: { method: "bank_transfer", status: "pending" } },
+    { payment: { method: "cash", status: "pending" } }
+  ]) {
+    const excluded = buildCustomerOrderEmail(sampleOrder(overrides), options);
+    assert.ok(!excluded.html.includes(notice) && !excluded.text.includes(notice));
+    assert.ok(!excluded.html.includes("Enviar justificante"));
+  }
+});
 const PAYMENT_ENV = {
   PAYMENT_BIZUM_PHONE: "+34644339404",
   PAYMENT_BANK_IBAN: "ES7515632626343269629293",

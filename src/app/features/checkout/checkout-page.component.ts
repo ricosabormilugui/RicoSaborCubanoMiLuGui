@@ -44,11 +44,13 @@ import { CouponCapabilitiesService } from '../../core/services/coupon-capabiliti
 import { buildClientOrderIntentFingerprint } from '../../core/utils/order-idempotency';
 import { CartLineComponent } from '../../shared/ui/cart-line.component';
 import { IconComponent } from '../../shared/ui/icon.component';
+import { BizumReceiptComponent } from '../../shared/ui/bizum-receipt.component';
+import { isPendingBizum } from '../../../../shared/bizum-receipt.mjs';
 import { cartPreparationNoticeHours } from '../../core/utils/order-preparation';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, CartLineComponent, IconComponent],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, CartLineComponent, IconComponent, BizumReceiptComponent],
   templateUrl: './checkout-page.component.html',
   styleUrls: ['./checkout-page.component.css']
 })
@@ -90,6 +92,7 @@ export class CheckoutPageComponent {
   readonly paymentSettingsError = signal('');
   readonly publicPayment = signal<PublicPaymentSettings | null>(null);
   readonly completedPaymentMethod = signal<PaymentMethod | null>(null);
+  readonly showCompletedBizumReceipt = signal(false);
   readonly paymentExpiresAt = signal('');
   readonly stockSubmitError = signal('');
   readonly shippingQuoteLoading = signal(false);
@@ -817,6 +820,11 @@ export class CheckoutPageComponent {
       if (!this.identity.isCurrent(checkoutSession)) return;
 
       this.completedPaymentMethod.set(payload.paymentMethod);
+      this.showCompletedBizumReceipt.set(isPendingBizum({
+        paymentMethod: payload.paymentMethod,
+        paymentStatus: result.paymentStatus,
+        status: result.orderStatus
+      }));
       this.completedCoupon.set(result.coupon);
       this.completedExtraFillings.set(result.extraFillings ?? []);
       this.completedTotal.set(result.total);
