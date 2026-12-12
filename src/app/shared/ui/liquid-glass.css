@@ -1,0 +1,306 @@
+.lg-scope {
+  color-scheme: dark;
+  --lg-page: #071323;
+  --lg-page-end: #0c1930;
+  --lg-panel-solid: #10233a;
+  --lg-refract: #80caff;
+  --lg-ink: #edf6ff;
+  --lg-muted: #aec4db;
+  --lg-info: #9de8ff;
+  --lg-line: #577a9b;
+  --lg-field: #10253c;
+  --lg-lift: #234465;
+  --lg-well: #091829;
+  --lg-specular: #e2f5ff;
+  --lg-positive: #9ee8c1;
+  --lg-warning: #ffda8f;
+  --lg-danger: #ffc0c9;
+  --lg-primary-high: #ae2142;
+  --lg-primary-low: #701639;
+  --lg-shadow-color: #020911;
+  --lg-shade: rgb(3 9 20 / .64);
+  --lg-glass-base: var(--lg-panel-solid);
+  --lg-glint: color-mix(in srgb, var(--lg-specular) calc(var(--lg-reflection) * .67), transparent);
+  --lg-edge: color-mix(in srgb, var(--lg-refract) calc(var(--lg-reflection) * .43), var(--lg-line));
+  --lg-halo: color-mix(in srgb, var(--lg-refract) calc(var(--lg-glow) * .31), transparent);
+  --lg-drop: 0 calc(var(--lg-depth) * .45) var(--lg-depth) color-mix(in srgb, var(--lg-shadow-color) 36%, transparent);
+}
+
+.lg-scope[data-theme='light'] {
+  color-scheme: light;
+  --lg-page: #e8f2fe;
+  --lg-page-end: #f8fbff;
+  --lg-panel-solid: #e7f2fe;
+  --lg-refract: #66a8db;
+  --lg-ink: #10263e;
+  --lg-muted: #405972;
+  --lg-info: #084d75;
+  --lg-line: #849eb9;
+  --lg-field: #f6faff;
+  --lg-lift: #c9e2f5;
+  --lg-well: #cfe1f2;
+  --lg-specular: #fff;
+  --lg-positive: #07533c;
+  --lg-warning: #704600;
+  --lg-danger: #92253c;
+  --lg-primary-high: #b82042;
+  --lg-primary-low: #7d1330;
+  --lg-shadow-color: #446589;
+  --lg-shade: rgb(34 57 86 / .42);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .lg-scope { --lg-glass-base: color-mix(in srgb, var(--lg-panel-solid) calc(100% - var(--lg-transparency) * .45), transparent); }
+  :where(.lab) :is(.crystal-orb, .floating, .dropdown, .cookie-demo, .toast),
+  .app-shell.lg-scope :is(.lg-float, .lg-toast [data-sonner-toast][data-styled=true]) {
+    -webkit-backdrop-filter: blur(var(--lg-blur));
+    backdrop-filter: blur(var(--lg-blur));
+  }
+}
+
+:where(.lab) .glass,
+.app-shell.lg-scope :is(.lg-panel, .lg-toast [data-sonner-toast][data-styled=true], .lg-content .notification-list > li) {
+  isolation: isolate;
+  color: var(--lg-ink);
+  border: 1px solid var(--lg-edge);
+  border-radius: var(--lg-radius);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--lg-specular) calc(var(--lg-reflection) * .15), transparent), transparent 36%),
+    linear-gradient(351deg, color-mix(in srgb, var(--lg-refract) calc(var(--lg-reflection) * .14), transparent), transparent 45%),
+    var(--lg-glass-base);
+  box-shadow: inset 0 1px 0 var(--lg-glint), inset 0 -2px 0 var(--lg-halo), var(--lg-drop);
+}
+:where(.lab) :is(.glass, .glass-button)::before,
+.app-shell.lg-scope :is(.lg-panel, .lg-button, .configurator .option.is-selected, .lg-toast [data-sonner-toast][data-styled=true]:not([data-swiping=true], [data-removed=true]), .lg-content .notification-list > li)::before {
+  content: ''; pointer-events: none; position: absolute; inset: 3px; z-index: -1;
+  border-radius: inherit;
+}
+:where(.lab) .glass::before,
+.app-shell.lg-scope :is(.lg-panel, .lg-toast [data-sonner-toast][data-styled=true]:not([data-swiping=true], [data-removed=true]), .lg-content .notification-list > li)::before {
+  border: 1px solid transparent;
+  border-top-color: color-mix(in srgb, var(--lg-specular) calc(var(--lg-reflection) * .38), transparent);
+  border-bottom-color: color-mix(in srgb, var(--lg-refract) calc(var(--lg-reflection) * .22), transparent);
+}
+
+:where(.lab) .glass-button,
+:where(.lab) .plain,
+.app-shell.lg-scope .lg-button,
+.app-shell.lg-scope .lg-plain {
+  display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+  min-height: 44px; max-width: 100%; padding: .48rem .82rem; line-height: 1.21;
+  color: var(--lg-ink); text-align: center; font-weight: 650;
+}
+:where(.lab) .glass-button,
+.app-shell.lg-scope .lg-button,
+.app-shell.lg-scope .configurator .option.is-selected {
+  position: relative; isolation: isolate;
+  --lg-button-base: var(--lg-field);
+  --lg-button-tint: var(--lg-lift);
+  --lg-button-edge: var(--lg-edge);
+  border: 1px solid var(--lg-button-edge);
+  border-radius: min(var(--lg-radius), 999px);
+  background:
+    radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--lg-glint) 48%, transparent), transparent 61%),
+    linear-gradient(176deg, var(--lg-button-tint), var(--lg-button-base) 69%, color-mix(in srgb, var(--lg-button-edge) 23%, var(--lg-button-base)));
+  box-shadow: inset 0 1px 0 var(--lg-glint), inset 0 -2px 3px var(--lg-halo),
+    0 3px 8px color-mix(in srgb, var(--lg-shadow-color) 29%, transparent);
+  transition: box-shadow .18s ease, transform .18s ease, filter .18s ease;
+}
+:where(.lab) .glass-button::before,
+.app-shell.lg-scope .lg-button::before,
+.app-shell.lg-scope .configurator .option.is-selected::before {
+  inset: 3px;
+  border-top: 1px solid color-mix(in srgb, var(--lg-glint) 57%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--lg-button-edge) 56%, transparent);
+}
+:where(.lab) .glass-button:hover:not(:disabled),
+:where(.lab) .glass-button[aria-pressed='true'],
+.app-shell.lg-scope .lg-button:hover:not(:disabled),
+.app-shell.lg-scope .lg-button[aria-pressed='true'] {
+  box-shadow: inset 0 1px 0 var(--lg-glint), inset 0 -2px 3px var(--lg-halo), 0 0 calc(var(--lg-depth) * .78) var(--lg-halo);
+  filter: brightness(1.06);
+}
+:where(.lab) .glass-button[aria-pressed='true'],
+.app-shell.lg-scope .lg-button[aria-pressed='true'] { border-color: var(--lg-info); text-decoration: underline; text-underline-offset: .2em; }
+:where(.lab) .glass-button:active:not(:disabled),
+.app-shell.lg-scope .lg-button:active:not(:disabled) { transform: translateY(1px) scale(.985); }
+:where(.lab) .glass-button.primary,
+.app-shell.lg-scope .lg-button.lg-primary {
+  --lg-button-edge: #e27690; --lg-button-tint: var(--lg-primary-high); --lg-button-base: var(--lg-primary-low);
+  color: #fff;
+}
+:where(.lab) .glass-button.outline,
+:where(.lab) .glass-button.tertiary,
+.app-shell.lg-scope .lg-button.lg-outline,
+.app-shell.lg-scope .lg-button.lg-tertiary { --lg-button-tint: color-mix(in srgb, var(--lg-info) 8%, var(--lg-field)); }
+:where(.lab) .glass-button.tertiary,
+.app-shell.lg-scope .lg-button.lg-tertiary { --lg-button-edge: color-mix(in srgb, var(--lg-line) 65%, transparent); box-shadow: inset 0 1px var(--lg-glint); }
+:where(.lab) .glass-button.danger,
+.app-shell.lg-scope .lg-button.lg-danger { --lg-button-edge: var(--lg-danger); --lg-button-tint: color-mix(in srgb, var(--lg-danger) 15%, var(--lg-field)); color: var(--lg-danger); }
+:where(.lab) .glass-button.email,
+.app-shell.lg-scope .lg-button.lg-email { --lg-button-edge: var(--lg-info); color: var(--lg-info); }
+:where(.lab) .glass-button.whatsapp,
+.app-shell.lg-scope .lg-button.lg-whatsapp { --lg-button-edge: var(--lg-positive); --lg-button-tint: color-mix(in srgb, var(--lg-positive) 16%, var(--lg-field)); color: var(--lg-positive); }
+:where(.lab) .plain,
+.app-shell.lg-scope .lg-plain { border: 1px solid transparent; border-radius: min(var(--lg-radius), 14px); background: transparent; }
+:where(.lab) .plain:hover,
+.app-shell.lg-scope .lg-plain:hover { background: color-mix(in srgb, var(--lg-lift) 58%, transparent); border-color: var(--lg-line); }
+:where(.lab) .icon-button,
+:where(.lab) .icon-swatch,
+.app-shell.lg-scope .lg-icon-button { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; }
+:where(.lab) .icon-button.glass-button,
+:where(.lab) .icon-swatch,
+.app-shell.lg-scope .lg-icon-button.lg-button { border-radius: min(var(--lg-radius), 14px); }
+:where(.lab) .glass-button.circular,
+.app-shell.lg-scope .lg-button.lg-circular { border-radius: 50%; }
+
+.app-shell.lg-scope :is(.lg-button, .lg-plain, .lg-field):focus-visible,
+.app-shell.lg-scope .lg-content :is(.lg-choice, input, select, textarea):focus-visible {
+  outline: 2px solid var(--lg-info);
+  outline-offset: 3px;
+}
+.lab button:disabled,
+.app-shell.lg-scope .lg-button:is(:disabled, [aria-disabled='true']) {
+  cursor: not-allowed;
+  color: var(--lg-muted);
+  box-shadow: none;
+  filter: none;
+  opacity: .8;
+}
+
+.lab :is(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea),
+.app-shell.lg-scope .lg-field,
+.app-shell.lg-scope .lg-content :is(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea) {
+  width: 100%; min-width: 0; min-height: 44px; padding: var(--lg-field-padding, .5rem .65rem); color: var(--lg-ink);
+  border: 1px solid var(--lg-line); border-radius: min(var(--lg-radius), 12px);
+  background: linear-gradient(180deg, var(--lg-well), var(--lg-field));
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--lg-shadow-color) 24%, transparent);
+}
+.lab input::placeholder, .lab textarea::placeholder,
+.app-shell.lg-scope .lg-field::placeholder,
+.app-shell.lg-scope .lg-content :is(input, textarea)::placeholder { color: var(--lg-muted); opacity: 1; }
+
+.app-shell.lg-scope .lg-content :is(input, textarea, select)[aria-invalid='true']:not([type='checkbox'], [type='radio']),
+.app-shell.lg-scope .lg-content .auth-field.is-error input { border-color: var(--lg-danger); }
+.app-shell.lg-scope .lg-content input:is([type='checkbox'], [type='radio']) { accent-color: var(--lg-info); }
+
+:where(.lab) .tip-wrap [role='tooltip'],
+.app-shell.lg-scope .navbar [data-lg-tooltip]::after {
+  border: 1px solid var(--lg-line); border-radius: .55rem; background: var(--lg-panel-solid); color: var(--lg-ink);
+  padding: .42rem .52rem;
+  font-size: .75rem;
+}
+
+:where(.lab) .theme-switch, :where(.lab) .segmented,
+.app-shell.lg-scope app-notification-bell .sources {
+  display: flex; gap: .18rem; padding: 3px; border: 1px solid var(--lg-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lg-well) 80%, transparent);
+  box-shadow: inset 0 2px 6px color-mix(in srgb, var(--lg-shadow-color) 25%, transparent);
+}
+:where(.lab) .theme-switch button, :where(.lab) .segmented button,
+.app-shell.lg-scope app-notification-bell .sources button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .34rem;
+  min-height: 44px; padding: .3rem .66rem; border: 1px solid transparent;
+  border-radius: inherit; background: transparent; color: var(--lg-muted); line-height: 1.15;
+}
+:where(.lab) .theme-switch button { min-width: 44px; --icon-size: 1.1rem; }
+:where(.lab) .theme-switch button span { position: absolute; clip-path: inset(50%); }
+:where(.lab) .theme-switch button:hover, :where(.lab) .segmented button:hover { color: var(--lg-ink); }
+:where(.lab) .theme-switch button[aria-pressed='true'], :where(.lab) .segmented button:is([aria-selected='true'], [aria-pressed='true']),
+.app-shell.lg-scope app-notification-bell .sources button[aria-pressed='true'],
+.app-shell.lg-scope :is(.lg-content, .lg-commercial) .lg-choice:is(.active, .is-selected, [aria-selected='true'], [aria-checked='true'], [aria-pressed='true']) {
+  border-color: var(--lg-edge);
+  background: linear-gradient(165deg, var(--lg-lift), var(--lg-field));
+  box-shadow: inset 0 1px 0 var(--lg-glint), 0 1px 5px var(--lg-halo);
+  color: var(--lg-ink);
+}
+
+.app-shell.lg-scope .configurator .option.is-selected {
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 20% 0%, var(--lg-glint), transparent 62%), linear-gradient(176deg, var(--lg-lift), var(--lg-field) 73%);
+  box-shadow: inset 0 1px 0 var(--lg-glint), inset 0 -2px 3px var(--lg-halo);
+}
+
+.app-shell.lg-scope :is(.lg-commercial-surface, .lg-commercial app-product-card) {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--lg-specular) 10%, transparent), transparent 55%), var(--lg-glass-base);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lg-glint) 48%, transparent), 0 4px 12px color-mix(in srgb, var(--lg-shadow-color) 14%, transparent);
+  border-color: var(--lg-edge);
+  color: var(--lg-ink);
+}
+
+.app-shell.lg-scope .lg-commercial :is(.lg-commercial-control, .lg-choice, .drawer-sort-control select) {
+  background-color: var(--lg-field);
+  border-color: var(--lg-edge);
+}
+.app-shell.lg-scope .lg-commercial :is(.lg-commercial-control, .lg-choice):hover:not(:disabled) {
+  box-shadow: inset 0 1px 0 var(--lg-glint);
+  border-color: var(--lg-info);
+}
+.app-shell.lg-scope .lg-commercial :is(button, a, input, select):focus-visible {
+  outline: 2px solid var(--lg-info);
+  outline-offset: 2px;
+}
+.app-shell.lg-scope .lg-commercial :is(app-product-card, .detail-page, .info-col) .badge.is-sold {
+  background-color: var(--lg-field);
+  border-color: var(--lg-edge);
+}
+.app-shell.lg-scope .lg-commercial .collection-card:is(:hover, :focus-visible) .collection-photo::after { background: none; }
+
+.app-shell.lg-scope .lg-content .lg-choice {
+  min-height: 44px;
+  border-color: var(--lg-line);
+  border-radius: min(var(--lg-radius), 12px);
+}
+.app-shell.lg-scope .lg-content .lg-choice:hover:not(:disabled, .active) { background: var(--lg-field); }
+
+:where(.lab) .badge, :where(.lab) .notice,
+.app-shell.lg-scope .lg-content :is(.lg-badge, .lg-notice) { --lg-tone: var(--lg-info); border: 1px solid color-mix(in srgb, var(--lg-tone) 43%, var(--lg-line)); color: var(--lg-tone); }
+:where(.lab) :is(.badge, .notice) { display: inline-flex; align-items: center; gap: .48rem; }
+:where(.lab) .badge.positive, :where(.lab) .notice.positive { --lg-tone: var(--lg-positive); }
+:where(.lab) .badge.warning, :where(.lab) .notice.warning { --lg-tone: var(--lg-warning); }
+:where(.lab) .notice.danger { --lg-tone: var(--lg-danger); }
+:where(.lab) .badge,
+.app-shell.lg-scope .lg-content .lg-badge { width: fit-content; padding: .29rem .55rem; border-radius: 999px; font-size: .8rem; font-weight: 680; background: var(--lg-field); }
+:where(.lab) .notice,
+.app-shell.lg-scope .lg-content .lg-notice { padding: .65rem .7rem; border-radius: min(var(--lg-radius), 13px); background: color-mix(in srgb, var(--lg-tone) 8%, var(--lg-field)); }
+.app-shell.lg-scope .lg-content :is(.lg-warning, .lg-badge:is([data-status='pending'], [data-status='preparando'])) { --lg-tone: var(--lg-warning); }
+.app-shell.lg-scope .lg-content .lg-notice.lg-positive { --lg-tone: var(--lg-positive); }
+.app-shell.lg-scope .lg-content :is(.lg-danger.lg-notice, .lg-badge:is([data-status='cancelado'], [data-status='anulado'], [data-status='failed'], [data-status='rejected'], [data-status='cancelled'])) { --lg-tone: var(--lg-danger); }
+.app-shell.lg-scope .lg-content .lg-badge:is([data-status='paid'], [data-status='entregado']) { --lg-tone: var(--lg-positive); }
+
+.lab input.switch { appearance: none; width: 42px; height: 24px; border: 1px solid var(--lg-line); border-radius: 999px; background: var(--lg-well); padding: 3px; }
+.lab input.switch::before { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--lg-muted); }
+.lab input.switch:checked { background: var(--lg-lift); border-color: var(--lg-info); }
+.lab input.switch:checked::before { transform: translateX(17px); background: var(--lg-info); }
+
+:where(.lab) .floating::backdrop,
+.app-shell.lg-scope dialog.lg-panel::backdrop { background: var(--lg-shade); }
+
+:where(.lab) .metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: .44rem;
+}
+:where(.lab) .metrics > div,
+.app-shell.lg-scope .lg-content .lg-metrics > div {
+  padding: .45rem;
+  border: 1px solid var(--lg-line);
+  border-radius: 10px;
+  background: var(--lg-field);
+}
+:where(.lab) .metrics dt,
+.app-shell.lg-scope .lg-content .lg-metrics dt { color: var(--lg-muted); font-size: .76rem; }
+:where(.lab) .metrics dd,
+.app-shell.lg-scope .lg-content .lg-metrics dd { margin: 0; font-weight: 680; font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.lab) .glass-button,
+  .app-shell.lg-scope :is(.lg-button, .side-menu) { transition: none; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .lg-scope { --lg-glass-base: var(--lg-panel-solid); }
+  :where(.lab) :is(.crystal-orb, .floating, .dropdown, .cookie-demo, .toast),
+  .app-shell.lg-scope :is(.lg-float, .lg-toast [data-sonner-toast][data-styled=true]) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

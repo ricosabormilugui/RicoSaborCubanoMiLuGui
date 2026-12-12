@@ -44,6 +44,8 @@ function loader() {
       };
       if (name === '@angular/common') return { CommonModule: class {}, CurrencyPipe: class {} };
       if (name === '@angular/router') return { ActivatedRoute: class {}, RouterLink: class {}, Router: class {} };
+      if (name === '@lucide/angular') return { LucideLayoutGrid: class {}, LucideSlidersHorizontal: class {} };
+      if (name.endsWith('/icon.component')) return { IconComponent: class {} };
       if (name.endsWith('add-to-cart-button.component')) return { AddToCartButtonComponent: class {}, AddToCartAction: undefined };
       if (name.endsWith('product-card.component')) return { ProductCardComponent: class {} };
       if (name.startsWith('.')) {

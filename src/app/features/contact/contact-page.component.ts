@@ -12,11 +12,11 @@ import { IconComponent } from '../../shared/ui/icon.component';
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, RouterLink, IconComponent],
   template: `
-    <section class="contact-shell">
-      <article class="card contact-card">
+    <section class="contact-shell lg-content">
+      <article class="card contact-card purchase-panel lg-panel">
         <header class="head">
           <p class="eyebrow">Soporte inmediato</p>
-          <h1>Solicitar información</h1>
+          <h1 class="purchase-title">Solicitar información</h1>
           <p class="sub">Déjanos tus datos y te responderemos por email.</p>
         </header>
 
@@ -32,7 +32,8 @@ import { IconComponent } from '../../shared/ui/icon.component';
           </label>
           <small class="field-error" *ngIf="form.controls.legalConsent.invalid && form.controls.legalConsent.touched">Debes aceptar la política de privacidad.</small>
 
-          <button class="btn btn-primary" type="submit" [disabled]="form.invalid || sending()">
+          <button class="btn btn-primary lg-button lg-primary" type="submit" [disabled]="form.invalid || sending()">
+            <app-icon *ngIf="!sending()" name="mail" crystal="mail" [size]="17" />
             <span *ngIf="!sending()">Enviar solicitud</span>
             <span *ngIf="sending()" class="spinner" aria-label="Enviando"></span>
           </button>
@@ -42,11 +43,11 @@ import { IconComponent } from '../../shared/ui/icon.component';
 
         <p class="meta" *ngIf="lastContactId()">ID de solicitud: {{ lastContactId() }}</p>
         <div class="secondary-actions">
-          <a class="btn btn-secondary whatsapp-btn" *ngIf="whatsappContactUrl()" [href]="whatsappContactUrl()" target="_blank" rel="noopener noreferrer">
-            <app-icon name="whatsapp" [size]="16" />
+          <a class="btn btn-secondary whatsapp-btn lg-button lg-whatsapp" *ngIf="whatsappContactUrl()" [href]="whatsappContactUrl()" target="_blank" rel="noopener noreferrer">
+            <app-icon name="whatsapp" crystal="whatsapp" [size]="16" />
             Contactar por WhatsApp
           </a>
-        <button class="btn btn-secondary whatsapp-btn" *ngIf="canRetry()" (click)="retryLastSubmission()" [disabled]="sending()">Reintentar</button></div>
+        <button class="btn btn-secondary whatsapp-btn lg-button" *ngIf="canRetry()" (click)="retryLastSubmission()" [disabled]="sending()">Reintentar</button></div>
         
       </article>
     </section>

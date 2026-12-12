@@ -12,6 +12,8 @@ type AddToCartButtonState = 'idle' | 'animating' | 'success' | 'error';
   template: `
     <button
       class="add-cart-button"
+      [class.lg-button]="state() === 'idle'"
+      [class.lg-primary]="state() === 'idle'"
       type="button"
       [class.add-cart-button--compact]="variant === 'compact'"
       [class.add-cart-button--large]="variant === 'large'"

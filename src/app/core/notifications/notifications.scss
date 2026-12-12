@@ -6,7 +6,7 @@ app-notifications [data-sonner-toaster] {
   --border-radius: var(--radius-card);
   --width: 380px !important;
   z-index: 80;
-  top: calc(108px + env(safe-area-inset-top)) !important;
+  top: var(--store-overlay-top) !important;
   right: calc(16px + env(safe-area-inset-right)) !important;
 }
 app-notifications [data-sonner-toast][data-styled='true'] {
@@ -41,7 +41,6 @@ app-notifications [data-sonner-toast][data-styled='true'] {
     width: var(--width);
     left: calc(12px + env(safe-area-inset-left)) !important;
     right: calc(12px + env(safe-area-inset-right)) !important;
-    top: calc(90px + env(safe-area-inset-top)) !important;
     transform: none;
   }
   app-notifications [data-sonner-toaster] [data-sonner-toast] { width: 100%; }

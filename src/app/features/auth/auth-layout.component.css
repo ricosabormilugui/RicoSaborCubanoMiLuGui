@@ -32,6 +32,7 @@
   pointer-events: none;
   --auth-mark-opacity: 0.84;
   opacity: var(--auth-mark-opacity);
+  mask-image: radial-gradient(ellipse at 50% 49.5%, #000 35%, transparent 70%);
 }
 
 .auth-mark-haze,
@@ -85,14 +86,6 @@
   mask-image: radial-gradient(circle at 50% 49.5%, #000 0 22%, transparent 30%);
   animation: auth-mark-inner 25s linear infinite;
   animation-delay: -7s;
-}
-
-.auth-mark::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent 56%, var(--bg-main) 80%);
-  pointer-events: none;
 }
 
 .auth-form-wrap {
@@ -186,9 +179,6 @@
     --auth-mark-opacity: 0.9;
   }
 
-  .auth-mark::after {
-    background: linear-gradient(90deg, transparent 56%, var(--bg-main) 88%);
-  }
 }
 
 @media (min-width: 768px) {

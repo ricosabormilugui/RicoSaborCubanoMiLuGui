@@ -1,4 +1,4 @@
-<div class="catalog-page">
+<div class="catalog-page lg-commercial">
   <ng-container *ngIf="!invalidCategory(); else invalidCategoryState">
     <section class="hero" aria-labelledby="catalog-title">
       <span class="hero-eyebrow">Productos</span>
@@ -8,13 +8,13 @@
       <div class="catalog-toolbar">
         <label class="search-control" data-clarity-mask="True">
           <span class="visually-hidden">Buscar productos por nombre</span>
-          <app-icon name="search" [size]="19" />
+          <app-icon name="search" crystal="search" [size]="19" />
           <input [ngModel]="query()" (ngModelChange)="setQuery($event)" (keydown.enter)="reportSearch()" (blur)="reportSearch()" placeholder="Buscar por nombre..." aria-label="Buscar productos por nombre" />
         </label>
 
         <button
           id="catalog-filter-trigger"
-          class="filter-trigger"
+          class="filter-trigger lg-button lg-tertiary"
           type="button"
           (click)="openFilters()"
           [class.has-active-filters]="hasActiveDrawerFilters()"
@@ -28,11 +28,11 @@
 
     <div class="filter-drawer-layer" *ngIf="filtersOpen()">
       <button class="filter-backdrop" type="button" tabindex="-1" aria-label="Cerrar filtros" (click)="closeFilters()"></button>
-      <section id="catalog-filter-drawer" class="filter-drawer" role="dialog" aria-modal="true" aria-labelledby="catalog-filter-title">
+      <section id="catalog-filter-drawer" class="filter-drawer lg-panel lg-float" role="dialog" aria-modal="true" aria-labelledby="catalog-filter-title">
         <header class="filter-drawer-header">
           <h2 id="catalog-filter-title">Filtros</h2>
-          <button id="catalog-filter-close" class="sheet-close" type="button" (click)="closeFilters()" aria-label="Cerrar filtros">
-            <app-icon name="close" [size]="24" />
+          <button id="catalog-filter-close" class="sheet-close lg-commercial-control" type="button" (click)="closeFilters()" aria-label="Cerrar filtros">
+            <app-icon name="close" crystal="close" [size]="24" />
           </button>
         </header>
 
@@ -40,9 +40,9 @@
           <section class="drawer-filter-group" aria-labelledby="catalog-category-title">
             <h3 id="catalog-category-title">Categoría</h3>
             <div class="drawer-category-grid">
-              <button class="category-option" type="button" [class.active]="category() === ''" [attr.aria-pressed]="category() === ''" (click)="setCategory('')">Todos</button>
+              <button class="category-option lg-choice" type="button" [class.active]="category() === ''" [attr.aria-pressed]="category() === ''" (click)="setCategory('')">Todos</button>
               <button
-                class="category-option"
+                class="category-option lg-choice"
                 type="button"
                 *ngFor="let option of categoryOptions(); trackBy: trackCategory"
                 [class.active]="category() === option.slug"
@@ -84,7 +84,7 @@
         </div>
 
         <footer class="filter-drawer-actions">
-          <button class="btn btn-primary" type="button" (click)="closeFilters()">Aplicar filtros</button>
+          <button class="btn btn-primary lg-button lg-primary" type="button" (click)="closeFilters()">Aplicar filtros</button>
           <span aria-live="polite">{{ filteredProducts().length }} {{ filteredProducts().length === 1 ? 'producto' : 'productos' }}</span>
         </footer>
       </section>
@@ -93,7 +93,7 @@
     <section class="products-wrap" [attr.aria-busy]="isInitialLoading()">
       <div class="app-alert app-alert-warning" role="status" *ngIf="catalog.loadError()">
         <span>{{ catalog.loadError() }} Mostramos los datos disponibles en este dispositivo.</span>
-        <button class="btn btn-secondary" type="button" (click)="retryProducts()">Reintentar</button>
+        <button class="btn btn-secondary lg-button" type="button" (click)="retryProducts()">Reintentar</button>
       </div>
       <div class="section-head">
         <h2 class="section-title">Catálogo completo</h2>
@@ -153,7 +153,7 @@
     <section class="empty-state card" role="status">
       <h1>Categoría no encontrada</h1>
       <p>La categoría solicitada no existe o ya no está disponible.</p>
-      <a class="btn btn-primary" routerLink="/productos">Ver todos los productos</a>
+      <a class="btn btn-primary lg-button lg-primary" routerLink="/productos">Ver todos los productos</a>
     </section>
   </ng-template>
 </div>

@@ -15,11 +15,14 @@ test('the global header keeps the burger before the logo and exposes no global d
   assert.doesNotMatch(source, /\.nav-left\s*>\s*\.nav-brand[\s\S]{0,80}order:/);
 });
 
-test('navbar actions share a frameless icon target and keep a 44px mobile hit area', async () => {
+test('navbar actions are flat at rest and keep a 44px mobile touch height', async () => {
   const source = await read('src/app/app.component.ts');
+  const styles = await read('src/app/shared/ui/_purchase.scss');
 
-  assert.match(source, /class="icon-btn cart-box"/);
-  assert.match(source, /class="icon-btn theme-btn"/);
+  assert.match(source, /class="icon-btn cart-box lg-nav-action"/);
+  assert.match(source, /class="icon-btn theme-btn lg-nav-action"/);
+  assert.match(styles, /\.navbar \.lg-nav-action \{[^}]*height: 44px;[^}]*background: transparent;[^}]*box-shadow: none;/);
+  assert.match(styles, /\.navbar \.lg-nav-action:focus-visible \{[^}]*outline: 2px solid/);
   assert.doesNotMatch(source, /theme-btn desktop-only/);
   assert.doesNotMatch(source, /\.cart-box\{[^}]*border:1px solid/);
   assert.doesNotMatch(source, /\.theme-btn\{[^}]*border:1px solid/);
@@ -91,10 +94,11 @@ test('the mobile footer centers the real brand logo', async () => {
 test('cookie consent remains conditional and the mobile dialog is viewport-safe', async () => {
   const source = await read('src/app/shared/ui/cookie-banner.component.ts');
 
-  assert.match(source, /\*ngIf="!cookies\.hasDecision\(\)"/);
+  assert.match(source, /\*ngIf="!cookies\.hasDecision\(\) \|\| cookies\.configuring\(\)"/);
   assert.match(source, /aria-modal="true"/);
-  assert.match(source, /max-height:100dvh/);
-  assert.match(source, /max-height:calc\(100dvh - 2rem\)/);
+  assert.match(source, /\.cookie-banner\s*\{[^}]*block-size:\s*100dvh/);
+  assert.match(source, /\.cookie-card\s*\{[^}]*max-block-size:\s*100%/);
+  assert.match(source, /\.cookie-content\s*\{[^}]*overflow-y:\s*auto/);
   assert.match(source, /cookies\.rejectOptional\(\)/);
   assert.match(source, /cookies\.acceptAll\(\)/);
   assert.match(source, /saveCustom\(\)/);

@@ -8,6 +8,8 @@ import { CatalogService } from '../../core/services/catalog.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { isProductCustomizable, Product, ProductCustomizationGroupKey, ProductCustomizationOption } from '../../core/models/product.model';
 import { AllergenDefinition, hasFoodInformation, resolveAllergens } from '../../core/config/allergens.config';
+import { LucideLayoutGrid, LucideSlidersHorizontal } from '@lucide/angular';
+import { IconComponent } from '../../shared/ui/icon.component';
 import { AllergenIconComponent } from '../../shared/ui/allergen-icon.component';
 import { getProductRoute } from '../../core/models/product-filter';
 import { getProductCategoryLabel, normalizeCategorySlug } from '../../core/config/product-categories.config';
@@ -45,7 +47,7 @@ const GALLERY_SWIPE_THRESHOLD_PX = 48;
 
 @Component({
   standalone: true,
-  imports: [CommonModule, RouterLink, AddToCartButtonComponent, ProductCardComponent, AllergenIconComponent],
+  imports: [CommonModule, RouterLink, AddToCartButtonComponent, ProductCardComponent, AllergenIconComponent, IconComponent, LucideLayoutGrid, LucideSlidersHorizontal],
   templateUrl: './product-detail-page.component.html',
   styleUrls: ['./product-detail-page.component.css', '../../shared/ui/product-collection.css']
 })

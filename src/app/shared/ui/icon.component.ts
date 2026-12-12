@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { crystalIconPaths, GlassIcon } from './liquid-glass-icons';
 
 export type AppIconName =
   | 'arrow'
@@ -34,7 +35,11 @@ export type AppIconName =
       stroke-width="1.6"
       stroke-linecap="round"
       stroke-linejoin="round"
-      aria-hidden="true">
+      aria-hidden="true"
+      [class.crystal-stroke]="crystal()">
+      @if (crystal(); as variant) {
+        <path [attr.d]="crystalPaths[variant]" />
+      } @else {
       @switch (name()) {
         @case ('arrow') {
           <path d="M5 12h14" />
@@ -132,6 +137,7 @@ export type AppIconName =
           <path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />
         }
       }
+      }
     </svg>
   `,
   styles: [`
@@ -147,10 +153,14 @@ export type AppIconName =
 
     :host svg {
       display: block;
+      stroke-width: var(--purchase-icon-stroke, 1.6);
     }
+    :host svg.crystal-stroke { stroke-width: 1.55; }
   `]
 })
 export class IconComponent {
   readonly name = input.required<AppIconName>();
   readonly size = input<number | string>(22);
+  readonly crystal = input<GlassIcon | null>(null);
+  protected readonly crystalPaths = crystalIconPaths;
 }

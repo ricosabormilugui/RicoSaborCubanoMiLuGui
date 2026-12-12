@@ -1,4 +1,6 @@
 @use './app/core/notifications/notifications';
+@use './app/shared/ui/purchase';
+@use './app/shared/ui/liquid-glass.css';
 
 :root {
   --brand-blue: #0068a8;

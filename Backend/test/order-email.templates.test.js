@@ -52,6 +52,7 @@ test("el justificante de Bizum usa contactos corporativos y solo aparece en pedi
   for (const overrides of [
     { status: "cancelado" },
     { status: "anulado" },
+    { status: "entregado" },
     { payment: { method: "bizum", status: "paid" } },
     { payment: { method: "bizum", status: "cancelled" } },
     { payment: { method: "bank_transfer", status: "pending" } },

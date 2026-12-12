@@ -1,10 +1,38 @@
-<section class="checkout-shell">
+<section class="checkout-shell lg-content">
   @if (orderId()) {
-    <div class="app-alert app-alert-success">
-      Pedido recibido como <strong>pendiente de pago</strong>. Número: <strong>{{ orderId() }}</strong>
-      <p>{{ selectedPaymentInstructions(orderId()) }}</p>
+    <section class="confirmation purchase-panel lg-panel" aria-labelledby="confirmation-title">
+      <header class="confirmation-head">
+        <h1 class="purchase-title" id="confirmation-title">Pedido recibido</h1>
+      </header>
+      <dl class="purchase-metrics confirmation-metrics lg-metrics">
+        <div><dt>Número de pedido</dt><dd>{{ orderId() }}</dd></div>
+        @if (completedTotal() !== undefined) {
+          <div><dt>Total</dt><dd>{{ completedTotal() | currency:'EUR' }}</dd></div>
+        }
+        <div><dt>Método de pago</dt><dd>{{ selectedPaymentLabel() }}</dd></div>
+        <div>
+          <dt>Estado del pago</dt>
+          <dd><span class="purchase-status lg-badge" [attr.data-status]="completedPaymentStatus()">
+            @switch (completedPaymentStatus()) {
+              @case ('paid') { Pagado }
+              @case ('failed') { Fallido }
+              @case ('rejected') { Rechazado }
+              @case ('refunded') { Reembolsado }
+              @case ('cancelled') { Cancelado }
+              @default { Pendiente de pago }
+            }
+          </span></dd>
+        </div>
+        @if (showsPaymentReservation()) {
+          <div><dt>Reserva</dt><dd>{{ paymentReservationHours() }} h</dd></div>
+          <div><dt>Hora límite de pago</dt><dd>{{ paymentDeadlineTime() }}</dd></div>
+        }
+      </dl>
       @if (showCompletedBizumReceipt()) {
+        <p class="meta">Si facilitaste tu correo electrónico, consulta el email de pedido recibido para ver los datos de pago.</p>
         <app-bizum-receipt [orderId]="orderId()" />
+      } @else {
+        <p>{{ selectedPaymentInstructions(orderId()) }}</p>
       }
       @for (line of completedExtraFillings(); track $index) {
         <p>{{ line.quantity }} × {{ line.name }} · {{ line.extra.label }}: {{ line.extra.value }}
@@ -16,26 +44,31 @@
           @if (saved.snapshot; as snapshot) { · Base elegible {{ snapshot.eligibleCents / 100 | currency:'EUR' }} }
         </p>
       }
-      @if (completedTotal() !== undefined) { <p><strong>Total: {{ completedTotal() | currency:'EUR' }}</strong></p> }
       @if (showsPaymentReservation()) {
-        <p>Tu pedido está reservado durante {{ paymentReservationHours() }} horas.</p>
-        <p>Realiza el pago antes de las {{ paymentDeadlineTime() }} para mantener la reserva.</p>
-        <p>El pedido se cancelará automáticamente y los productos volverán a estar disponibles.</p>
+        <div class="reservation-notice lg-notice lg-warning">
+          <app-icon name="bell" [size]="18" />
+          <div>
+            <p><strong>Tu pedido está reservado durante {{ paymentReservationHours() }} horas.</strong></p>
+            <p>Realiza el pago antes de las {{ paymentDeadlineTime() }} para mantener la reserva.</p>
+            <p>El pedido se cancelará automáticamente y los productos volverán a estar disponibles.</p>
+          </div>
+        </div>
       }
       @if (requiresAdvancePayment()) {
         <p class="meta">{{ deliveryRules.notes }}</p>
       }
-    </div>
+    </section>
   }
 
   @if (notificationWarning()) {
-    <div class="app-alert app-alert-warn">{{ notificationWarning() }}</div>
+    <div class="app-alert app-alert-warn lg-notice lg-warning">{{ notificationWarning() }}</div>
   }
 
   @if (!orderId() && !cart.items().length) {
-    <div class="empty">
+    <div class="empty purchase-panel lg-panel">
+      <span class="purchase-emblem"><app-icon name="cart" crystal="basket" [size]="28" /></span>
       <p>Tu carrito está vacío</p>
-      <a routerLink="/productos" class="btn btn-primary">Volver a productos</a>
+      <a routerLink="/productos" class="btn btn-primary lg-button lg-primary">Volver a productos</a>
     </div>
   }
 
@@ -43,8 +76,8 @@
     <form id="checkout-form" class="checkout-layout checkout-form" [formGroup]="form" (ngSubmit)="submit()">
       <div class="checkout-main">
         <header class="checkout-intro">
-          <a class="back-link" routerLink="/carrito">← Editar pedido</a>
-          <h1>Finaliza tu pedido</h1>
+          <a class="back-link lg-plain" routerLink="/carrito"><app-icon name="close" crystal="edit" [size]="17" /> Editar pedido</a>
+          <h1 class="purchase-title">Finaliza tu pedido</h1>
           <p>Completa los datos para preparar tu pedido.</p>
         </header>
 
@@ -60,10 +93,9 @@
           }
         }
 
-        <section class="form-section">
+        <section class="form-section purchase-panel lg-panel">
           <div class="section-head">
-            <span>01</span>
-            <h2>Contacto</h2>
+            <app-icon name="user" crystal="contact" [size]="18" /><h2>Contacto</h2>
           </div>
           @if (customerAuth.isAuthenticated()) {
             <p class="meta">Pedido asociado a tu cuenta.</p>
@@ -115,21 +147,20 @@
           </label>
         </section>
 
-        <section class="form-section">
+        <section class="form-section purchase-panel lg-panel">
           <div class="section-head">
-            <span>02</span>
-            <h2>Entrega</h2>
+            <app-icon name="truck" crystal="truck" [size]="18" /><h2>Entrega</h2>
           </div>
           <fieldset class="choice-fieldset">
             <legend class="visually-hidden">Tipo de entrega</legend>
             <div class="choice-row" role="radiogroup" aria-label="Tipo de entrega">
-              <button type="button" role="radio" class="choice" [class.active]="form.controls.deliveryType.value === 'delivery'" [attr.aria-checked]="form.controls.deliveryType.value === 'delivery'" (click)="form.controls.deliveryType.setValue('delivery')">Domicilio</button>
-              <button type="button" role="radio" class="choice" [class.active]="form.controls.deliveryType.value === 'pickup'" [attr.aria-checked]="form.controls.deliveryType.value === 'pickup'" (click)="form.controls.deliveryType.setValue('pickup')">Recogida</button>
+              <button type="button" role="radio" class="choice lg-choice" [class.active]="form.controls.deliveryType.value === 'delivery'" [attr.aria-checked]="form.controls.deliveryType.value === 'delivery'" (click)="form.controls.deliveryType.setValue('delivery')"><app-icon name="truck" crystal="truck" [size]="17" /> Domicilio</button>
+              <button type="button" role="radio" class="choice lg-choice" [class.active]="form.controls.deliveryType.value === 'pickup'" [attr.aria-checked]="form.controls.deliveryType.value === 'pickup'" (click)="form.controls.deliveryType.setValue('pickup')"><app-icon name="store" crystal="store" [size]="17" /> Recogida</button>
             </div>
           </fieldset>
           <div class="grid">
             <label>
-              <span>Fecha <span class="required-mark" aria-hidden="true">*</span></span>
+              <span class="lg-field-label"><app-icon name="close" crystal="calendar" [size]="17" /> Fecha <span class="required-mark" aria-hidden="true">*</span></span>
               <input id="deliveryDate" formControlName="deliveryDate" type="date" required
                 [attr.min]="minimumDeliveryDate() || null" [attr.max]="maximumDeliveryDate() || null"
                 [class.field-invalid]="isInvalid('deliveryDate')" [attr.aria-invalid]="ariaInvalid('deliveryDate')"
@@ -141,7 +172,7 @@
               }
             </label>
             <fieldset class="slots" [class.field-invalid-group]="isInvalid('deliverySlot')" [class.is-single]="availableSlots().length === 1">
-              <legend>Horario <span class="required-mark" aria-hidden="true">*</span></legend>
+              <legend><span class="lg-field-label"><app-icon name="close" crystal="clock" [size]="17" /> Horario <span class="required-mark" aria-hidden="true">*</span></span></legend>
               <div class="slot-buttons" role="radiogroup" aria-label="Franja horaria"
                 [attr.aria-invalid]="ariaInvalid('deliverySlot')"
                 [attr.aria-describedby]="isInvalid('deliverySlot') ? 'deliverySlot-error' : null">
@@ -149,7 +180,7 @@
                   <button
                     type="button"
                     role="radio"
-                    class="slot-btn"
+                    class="slot-btn lg-choice"
                     [class.active]="form.controls.deliverySlot.value === slot"
                     [disabled]="!isSlotAvailable(slot)"
                     [attr.aria-checked]="form.controls.deliverySlot.value === slot"
@@ -219,7 +250,7 @@
           @if (shippingQuoteRetryable()) {
             <button
               type="button"
-              class="btn btn-ghost retry-btn"
+              class="btn btn-ghost retry-btn lg-button lg-outline"
               [disabled]="shippingQuoteLoading()"
               (click)="retryShippingQuote()"
             >
@@ -242,71 +273,75 @@
           </label>
         </section>
 
-        <section class="form-section">
+        <section class="form-section purchase-panel lg-panel">
           <div class="section-head">
-            <span>03</span>
-            <h2>Pago</h2>
+            <app-icon name="store" crystal="receipt" [size]="18" /><h2>Pago</h2>
           </div>
           <fieldset class="payment-fieldset">
             <legend class="visually-hidden">Método de pago</legend>
             @if (!paymentSettingsLoading() && !paymentSettingsError() && availablePaymentMethods().length) {
               <div class="payment-options" role="radiogroup" aria-label="Método de pago">
                 @for (method of availablePaymentMethods(); track method.value) {
-                  <label class="payment-option" [class.active]="form.controls.paymentMethod.value === method.value">
+                  <label class="payment-option lg-choice" [class.active]="form.controls.paymentMethod.value === method.value">
                     <input type="radio" formControlName="paymentMethod" [value]="method.value" />
                     <span>
-                      <strong>{{ method.label }}</strong>
-                      <small>{{ method.description }}</small>
+                      <strong class="lg-field-label"><app-icon name="close" [crystal]="method.value === 'bizum' ? 'bizum' : method.value === 'cash' ? 'cash' : 'receipt'" [size]="17" /> {{ method.label }}</strong>
+                      @if (method.value !== 'bizum' || form.controls.paymentMethod.value !== 'bizum') {
+                        <small>{{ method.description }}</small>
+                      }
                     </span>
                   </label>
                 }
               </div>
               @if (form.controls.paymentMethod.value === 'bizum') {
-                <app-bizum-receipt />
+                <app-bizum-receipt [instructionsOnly]="true" />
               }
             }
             @if (paymentSettingsLoading()) {
               <p class="meta">Cargando métodos de pago…</p>
             }
             @if (paymentSettingsError()) {
-              <div class="app-alert app-alert-warn">
+              <div class="app-alert app-alert-warn lg-notice lg-warning">
                 {{ paymentSettingsError() }}
-                <button class="btn btn-ghost retry-btn" type="button" (click)="loadPaymentSettings()">Reintentar</button>
+                <button class="btn btn-ghost retry-btn lg-button lg-outline" type="button" (click)="loadPaymentSettings()">Reintentar</button>
               </div>
             }
             @if (!paymentSettingsLoading() && !paymentSettingsError() && !availablePaymentMethods().length) {
-              <div class="app-alert app-alert-warn">
+              <div class="app-alert app-alert-warn lg-notice lg-warning">
                 Ahora mismo no hay métodos de pago disponibles. Contacta con nosotros para completar tu pedido.
               </div>
             }
           </fieldset>
-          <p class="payment-instructions">{{ selectedPaymentInstructions(orderId()) }}</p>
+          @if (form.controls.paymentMethod.value !== 'bizum') {
+            <p class="payment-instructions">{{ selectedPaymentInstructions(orderId()) }}</p>
+          }
           @if (requiresAdvancePayment()) {
             <p class="meta">{{ deliveryRules.notes }}</p>
           }
-          <label class="consent-check">
-            <input type="checkbox" formControlName="marketingConsent" />
-            <span>Acepto recibir promociones y activar el cupón inicial para validación manual según la <a routerLink="/legal/privacidad">política de privacidad</a>.</span>
-          </label>
-          <label class="consent-check">
-            <input type="checkbox" formControlName="legalConsent" required [attr.aria-invalid]="ariaInvalid('legalConsent')"
-              [attr.aria-describedby]="isInvalid('legalConsent') ? 'legalConsent-error' : null" />
-            <span>He leído y acepto las <a routerLink="/legal/condiciones-compra">condiciones de compra</a>, la <a routerLink="/legal/privacidad">política de privacidad</a>, la <a routerLink="/legal/envios">política de envíos</a> y la <a routerLink="/legal/devoluciones-cancelaciones">política de devoluciones/cancelaciones</a>.</span>
-          </label>
-          @if (isInvalid('legalConsent')) {
-            <small id="legalConsent-error" class="field-error">Debes aceptar las condiciones legales para crear el pedido.</small>
-          }
+          <div class="checkout-consents">
+            <label class="consent-check">
+              <input type="checkbox" formControlName="marketingConsent" />
+              <span>Acepto recibir promociones y activar el cupón inicial para validación manual según la <a routerLink="/legal/privacidad">política de privacidad</a>.</span>
+            </label>
+            <label class="consent-check">
+              <input type="checkbox" formControlName="legalConsent" required [attr.aria-invalid]="ariaInvalid('legalConsent')"
+                [attr.aria-describedby]="isInvalid('legalConsent') ? 'legalConsent-error' : null" />
+              <span>He leído y acepto las <a routerLink="/legal/condiciones-compra">condiciones de compra</a>, la <a routerLink="/legal/privacidad">política de privacidad</a>, la <a routerLink="/legal/envios">política de envíos</a> y la <a routerLink="/legal/devoluciones-cancelaciones">política de devoluciones/cancelaciones</a>.</span>
+            </label>
+            @if (isInvalid('legalConsent')) {
+              <small id="legalConsent-error" class="field-error">Debes aceptar las condiciones legales para crear el pedido.</small>
+            }
+          </div>
         </section>
       </div>
 
-      <aside class="summary" id="checkout-summary">
+      <aside class="summary purchase-panel lg-panel" id="checkout-summary">
         <div class="summary-head">
           <h2>Tu pedido</h2>
         </div>
         @if (hasBlockingStock() || stockSubmitError()) {
-          <div class="stock-banner" aria-live="polite">
+          <div class="stock-banner lg-notice lg-danger" aria-live="polite">
             <p>{{ stockSubmitError() || 'La disponibilidad de tu pedido ha cambiado.' }}</p>
-            <a class="edit-link" routerLink="/carrito">Editar pedido</a>
           </div>
         }
         <div class="summary-items">
@@ -350,7 +385,7 @@
           }
         </div>
         <button
-          class="btn btn-primary submit-btn"
+          class="btn btn-primary submit-btn lg-button lg-primary"
           type="submit"
           [disabled]="submitDisabled()"
           [attr.aria-busy]="loading()">
@@ -359,10 +394,9 @@
             Procesando…
           } @else {
             Confirmar pedido
-            <app-icon name="arrow" [size]="16" />
+            <app-icon name="close" crystal="confirmed" [size]="18" />
           }
         </button>
-        <a class="edit-link summary-back" routerLink="/carrito">← Editar pedido</a>
       </aside>
     </form>
   }

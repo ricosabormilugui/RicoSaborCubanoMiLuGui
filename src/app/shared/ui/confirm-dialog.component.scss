@@ -7,12 +7,14 @@
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--border-soft);
-  border-radius: var(--radius-card);
-  background: var(--surface-0);
+  border-radius: var(--purchase-radius, var(--radius-card));
+  background: var(--purchase-float, var(--surface-0));
   color: var(--text-main);
-  box-shadow: 0 24px 70px var(--shadow-soft);
+  box-shadow: var(--purchase-float-shadow, 0 24px 70px var(--shadow-soft));
+  -webkit-backdrop-filter: var(--purchase-float-filter, none);
+  backdrop-filter: var(--purchase-float-filter, none);
 }
-.confirm-dialog::backdrop { background: var(--overlay-bg); backdrop-filter: blur(4px); }
+.confirm-dialog::backdrop { background: var(--purchase-veil, var(--overlay-bg)); }
 .dialog-content { padding: clamp(20px, 5vw, 30px); overflow-wrap: anywhere; }
 .dialog-symbol { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 16px; border-radius: 50%; background: var(--info-bg); color: var(--info-text); font-size: 1.6rem; font-weight: 800; }
 .danger .dialog-symbol { background: var(--error-bg); color: var(--error-text); }

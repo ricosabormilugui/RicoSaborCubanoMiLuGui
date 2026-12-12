@@ -1,5 +1,5 @@
 <section
-  class="auth-shell"
+  class="auth-shell lg-content"
   [class.is-engaged]="engaged()"
   (focusin)="onFormFocusIn()"
   (focusout)="onFormFocusOut($event)">
@@ -22,10 +22,10 @@
       <span class="auth-mark-spin auth-mark-spin--middle"></span>
       <span class="auth-mark-spin auth-mark-spin--inner"></span>
     </div>
-    <div class="auth-form-wrap">
+    <div class="auth-form-wrap lg-panel">
       <div class="auth-reveal">
         <header class="auth-head">
-          <h1>{{ title() }}</h1>
+          <h1 class="purchase-title">{{ title() }}</h1>
           <p *ngIf="subtitle()">{{ subtitle() }}</p>
         </header>
         <ng-content />

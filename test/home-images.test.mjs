@@ -116,15 +116,15 @@ test('A-M: Destacados compactos en Home, catálogo default y misma lógica de pr
   assert.match(card, /:host\.is-compact \.body \{[^}]*padding:\s*\.28rem \.34rem \.3rem/s);
   assert.match(card, /:host\.is-compact \.body \{[^}]*flex:\s*none/s);
   assert.match(card, /:host\.is-compact \.product-name \{\s*min-height:\s*0/);
-  assert.match(card, /:host\.is-compact \.meta \{\s*min-height:\s*34px/);
+  assert.match(card, /:host\.is-compact \.meta \{\s*min-height:\s*44px/);
   assert.match(card, /:host\.is-compact \.meta \{\s*[^}]*margin-top:\s*0/s);
-  assert.match(card, /:host\.is-compact \.cta \{\s*width:\s*34px/);
+  assert.match(card, /:host\.is-compact \.cta \{\s*width:\s*30px;\s*height:\s*30px/);
   assert.doesNotMatch(card, /:host\.is-compact \.body \{[^}]*flex:\s*1 1 auto/s);
   assert.doesNotMatch(card, /:host\.is-compact \.meta \{\s*margin-top:\s*auto/);
   assert.doesNotMatch(card, /:host\.is-compact \.product-name \{\s*min-height:\s*2\.46em/);
   assert.match(card, /-webkit-line-clamp:\s*2/);
   assert.match(card, /isProductCustomizable|customizable\(\)/);
-  assert.match(card, /lucideArrowRight/);
+  assert.match(card, /lucideSlidersHorizontal/);
   assert.match(card, /lucidePlus/);
   assert.match(card, /showFavoriteAction = computed\(\(\) => !this\.auth\.isAdminAccount\(\)\)/);
   assert.match(card, /isCompact\(\) \? \[160, 320, 400\]/);

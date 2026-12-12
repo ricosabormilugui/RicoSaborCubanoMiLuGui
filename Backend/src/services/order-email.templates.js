@@ -366,8 +366,8 @@ function paymentReservationHtml(order) {
   if (!shouldShowPaymentDeadline(order)) return "";
   const time = formatPaymentDeadlineTime(order.paymentExpiresAt);
   return `
-    <div style="background:${EMAIL_THEME.infoBg};border:1px solid ${EMAIL_THEME.infoBorder};border-left:4px solid ${EMAIL_THEME.banner};padding:14px 16px;margin-bottom:18px;color:${EMAIL_THEME.infoText};">
-      <p style="margin:0 0 8px;font-size:15px;letter-spacing:.04em;"><strong>PAGO PENDIENTE</strong></p>
+    <div style="border-top:1px solid ${EMAIL_THEME.border};padding-top:12px;margin-top:12px;color:${EMAIL_THEME.infoText};">
+      <p style="margin:0 0 8px;font-size:13px;letter-spacing:.04em;"><strong>PAGO PENDIENTE</strong></p>
       <p style="margin:0 0 8px;">Tu pedido está reservado hasta las ${escapeHtml(time)}.</p>
       <p style="margin:0 0 8px;">Realiza el pago antes de esa hora para mantener tu reserva.</p>
       <p style="margin:0;">Si no recibimos el pago dentro del plazo, el pedido se cancelará automáticamente.</p>
@@ -447,16 +447,17 @@ function paymentDetailHtml(order, options) {
   `;
 }
 
-function buttonCell(href, label, background) {
-  return `<a href="${escapeHtml(href)}" style="display:inline-block;background:${background};color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;line-height:1.3;padding:12px 18px;border-radius:999px;">${escapeHtml(label)}</a>`;
+function buttonCell(href, label, background, outline) {
+  const border = outline ? `border:1px solid ${outline};` : "";
+  return `<a href="${escapeHtml(href)}" style="display:inline-block;background:${background};color:${outline ?? "#ffffff"};${border}text-decoration:none;font-weight:700;font-size:14px;line-height:1.3;padding:12px 18px;border-radius:999px;">${escapeHtml(label)}</a>`;
 }
 
 function bizumReceiptHtml({ email, whatsapp }) {
   return `
-    <p style="margin:12px 0 10px;">${BIZUM_RECEIPT_NOTICE}</p>
+    <p style="margin:12px 0 10px;padding-top:12px;border-top:1px solid ${EMAIL_THEME.border};">${BIZUM_RECEIPT_NOTICE}</p>
     <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
-      ${email ? `<tr><td style="padding-bottom:8px;">${buttonCell(email, "✉ Enviar justificante por email", EMAIL_THEME.brandBlue)}</td></tr>` : ""}
-      ${whatsapp ? `<tr><td>${buttonCell(whatsapp, "💬 Enviar justificante por WhatsApp", "#146c43")}</td></tr>` : ""}
+      ${email ? `<tr><td style="padding-bottom:8px;">${buttonCell(email, "✉ Enviar justificante por email", "#eef9ff", "#005577")}</td></tr>` : ""}
+      ${whatsapp ? `<tr><td>${buttonCell(whatsapp, "💬 Enviar justificante por WhatsApp", "#ecf8ef", "#146c43")}</td></tr>` : ""}
     </table>
   `;
 }
@@ -630,11 +631,11 @@ export function buildCustomerOrderEmail(order, options = {}) {
     bodyHtml: `
       <p style="margin:0 0 12px;font-size:16px;">¡Gracias, <strong>${escapeHtml(customerName)}</strong>!</p>
       <p style="margin:0 0 18px;font-size:14px;color:${EMAIL_THEME.muted};">${escapeHtml(intro)}</p>
-      ${paymentReservationHtml(order)}
-      <div style="background:${EMAIL_THEME.infoBg};border:1px solid ${EMAIL_THEME.infoBorder};border-left:4px solid ${EMAIL_THEME.banner};padding:14px 16px;margin-bottom:18px;color:${EMAIL_THEME.infoText};">
-        <p style="margin:0 0 8px;"><strong>Número de pedido:</strong> ${escapeHtml(order.orderId ?? "")}</p>
+      <div style="background:${EMAIL_THEME.surface};border:1px solid ${EMAIL_THEME.border};border-radius:14px;padding:14px 16px;margin-bottom:18px;color:${EMAIL_THEME.navy};">
+        <p style="margin:0 0 10px;font-size:15px;"><strong>Número de pedido:</strong> ${escapeHtml(order.orderId ?? "")}</p>
         ${paymentDetailHtml(order, options)}
         ${receiptLinks ? bizumReceiptHtml(receiptLinks) : ""}
+        ${paymentReservationHtml(order)}
       </div>
       ${itemsHtml}
       ${buildTotalsHtml(order)}

@@ -11,10 +11,10 @@ import { SEO_SITE_CONFIG } from '../../core/config/seo.config';
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `
-    <article class="legal-page card" *ngIf="document(); else notFound">
+    <article class="legal-page card purchase-panel lg-content lg-panel" *ngIf="document(); else notFound">
       <header class="legal-hero">
         <p class="eyebrow">Información legal</p>
-        <h1>{{ document()?.title }}</h1>
+        <h1 class="purchase-title">{{ document()?.title }}</h1>
         <p>{{ document()?.summary }}</p>
         <small>Última actualización: {{ business.lastUpdated }}</small>
       </header>
@@ -46,7 +46,7 @@ import { SEO_SITE_CONFIG } from '../../core/config/seo.config';
     </article>
 
     <ng-template #notFound>
-      <section class="card legal-page">
+      <section class="card legal-page lg-content lg-panel">
         <h1>Página legal no encontrada</h1>
         <a routerLink="/legal/aviso-legal">Volver al aviso legal</a>
       </section>

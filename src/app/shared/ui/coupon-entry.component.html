@@ -6,7 +6,7 @@
   <div class="coupon-row">
     <input id="coupon-code" [value]="coupon.code()" placeholder="Código" maxlength="48" autocomplete="off"
       [disabled]="locked()" (input)="setCode(code.value)" #code (keydown.enter)="$event.preventDefault(); apply()" />
-    <button class="btn btn-ghost coupon-apply" type="button" [disabled]="locked() || !coupon.accepting() || state()?.pending || !coupon.code()" (click)="apply()">Aplicar</button>
+    <button class="btn btn-ghost coupon-apply lg-button lg-outline" type="button" [disabled]="locked() || !coupon.accepting() || state()?.pending || !coupon.code()" (click)="apply()"><app-icon name="close" crystal="coupon" [size]="17" /> Aplicar</button>
   </div>
   @if (state()?.quote) {
     <div class="coupon-applied">
@@ -27,11 +27,11 @@
     <div class="coupon-contact">
       <label>Email <input #email type="email" autocomplete="email" [value]="draft.snapshot().email" /></label>
       <label>Teléfono (+{{ draft.snapshot().phoneCountryCode }}) <input #phone type="tel" inputmode="numeric" pattern="[0-9]{7,12}" [value]="draft.snapshot().phoneNumber" /></label>
-      <button type="button" class="btn btn-ghost" (click)="useContact(email, phone)">Comprobar con estos datos</button>
+      <button type="button" class="btn btn-ghost lg-button lg-outline" (click)="useContact(email, phone)">Comprobar con estos datos</button>
     </div>
   }
   @if (accountNeeded()) {
-    <a class="btn btn-ghost" routerLink="/login">Iniciar sesión</a>
+    <a class="btn btn-ghost lg-button lg-outline" routerLink="/login">Iniciar sesión</a>
   }
   }
 </div>

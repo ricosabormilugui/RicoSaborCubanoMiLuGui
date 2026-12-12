@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IconComponent } from './icon.component';
 import { CookieConsentService } from '../../core/services/cookie-consent.service';
@@ -10,7 +10,7 @@ import { CookieConsentService } from '../../core/services/cookie-consent.service
   imports: [CommonModule, RouterLink, IconComponent],
   template: `
     <section class="cookie-banner" *ngIf="!cookies.hasDecision() || cookies.configuring()" role="dialog" aria-modal="true" aria-live="polite" aria-labelledby="cookie-banner-title" aria-describedby="cookie-banner-description">
-      <div class="cookie-card">
+      <div class="cookie-card lg-panel lg-float">
         <div class="cookie-content">
           <div class="cookie-intro">
             <span class="cookie-mark" aria-hidden="true">
@@ -25,7 +25,7 @@ import { CookieConsentService } from '../../core/services/cookie-consent.service
 
           <div class="cookie-utilities">
             <a routerLink="/legal/cookies">Política de cookies</a>
-            <button class="cookie-configure" type="button" (click)="configuring.set(!configuring())"
+            <button class="cookie-configure lg-plain" type="button" (click)="configuring.set(!configuring())"
               [attr.aria-expanded]="configuring()" [attr.aria-controls]="configuring() ? 'cookie-banner-settings' : null">
               <app-icon name="filters" [size]="15" /> Configurar
             </button>
@@ -39,9 +39,9 @@ import { CookieConsentService } from '../../core/services/cookie-consent.service
         </div>
 
         <div class="cookie-actions">
-          <button class="cookie-button cookie-button--reject" type="button" (click)="cookies.rejectOptional()">Rechazar todas</button>
-          <button class="cookie-button" type="button" *ngIf="!configuring()" (click)="cookies.acceptAll()">Aceptar todas</button>
-          <button class="cookie-button" type="button" *ngIf="configuring()" (click)="saveCustom()">Guardar selección</button>
+          <button class="cookie-button cookie-button--reject lg-button lg-outline" type="button" (click)="cookies.rejectOptional()">Rechazar todas</button>
+          <button class="cookie-button lg-button lg-primary" type="button" *ngIf="!configuring()" (click)="cookies.acceptAll()">@if (liquidGlass()) { <app-icon name="close" crystal="check" [size]="16" /> } Aceptar todas</button>
+          <button class="cookie-button lg-button lg-primary" type="button" *ngIf="configuring()" (click)="saveCustom()">@if (liquidGlass()) { <app-icon name="close" crystal="save" [size]="16" /> } Guardar selección</button>
         </div>
       </div>
     </section>
@@ -71,17 +71,16 @@ import { CookieConsentService } from '../../core/services/cookie-consent.service
       padding: clamp(.85rem, 2vw, 1.25rem);
       border: 1px solid var(--border-soft);
       border-color: var(--glass-edge);
-      border-radius: 22px;
-      background: var(--surface-0);
-      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent-green) 14%, transparent), 0 12px 36px var(--shadow-soft), 0 2px 8px var(--shadow-soft);
+      border-radius: var(--purchase-radius, 22px);
+      background: var(--purchase-float, var(--surface-0));
+      box-shadow: var(--purchase-float-shadow, 0 12px 36px var(--shadow-soft));
       color: var(--text-main);
     }
 
     @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
       .cookie-card {
-        background: color-mix(in srgb, var(--surface-0) 74%, transparent);
-        -webkit-backdrop-filter: blur(24px) saturate(160%);
-        backdrop-filter: blur(24px) saturate(160%);
+        -webkit-backdrop-filter: var(--purchase-float-filter, none);
+        backdrop-filter: var(--purchase-float-filter, none);
       }
     }
 
@@ -256,6 +255,7 @@ import { CookieConsentService } from '../../core/services/cookie-consent.service
 
 })
 export class CookieBannerComponent {
+  readonly liquidGlass = input(false);
   readonly cookies = inject(CookieConsentService);
   readonly configuring = signal(false);
   readonly analytics = signal(false);

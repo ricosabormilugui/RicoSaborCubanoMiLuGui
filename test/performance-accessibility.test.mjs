@@ -59,7 +59,7 @@ test('menú y búsqueda gestionan semántica, foco, Escape e inert', () => {
   const app = read('src/app/app.component.ts');
   assert.match(app, /\[attr\.inert\]="menuOpen\(\) \? null : ''"/);
   assert.match(app, /role="dialog" aria-modal="true"/);
-  assert.match(app, /<button class="result"/);
+  assert.match(app, /<button class="result lg-plain"/);
   assert.match(app, /event\.key !== 'Escape'/);
   assert.match(app, /trapSearchFocus/);
   assert.match(app, /trapMenuFocus/);

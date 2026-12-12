@@ -1,5 +1,5 @@
 import { CurrencyPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { BRAND_CONFIG } from '../../core/config/brand.config';
 import { getProductCategoryLabel } from '../../core/config/product-categories.config';
@@ -10,7 +10,7 @@ import { CustomerAuthService } from '../../core/services/customer-auth.service';
 import { FavoritesService } from '../../core/services/favorites.service';
 import { ProductCategoryService } from '../../core/services/product-category.service';
 import { optimizedImageUrl, responsiveImageSrcset } from '../../core/utils/responsive-image';
-import { LucideArrowRight, LucideHeart, LucidePlus } from '@lucide/angular';
+import { LucideSlidersHorizontal, LucideHeart, LucidePlus } from '@lucide/angular';
 import { AddToCartAction } from './add-to-cart-button.component';
 
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a088?w=800';
@@ -19,9 +19,9 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
   selector: 'app-product-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, RouterLink, LucideArrowRight, LucideHeart, LucidePlus],
+  imports: [CurrencyPipe, RouterLink, LucideSlidersHorizontal, LucideHeart, LucidePlus],
   template: `
-    <div class="media">
+    <div class="media" [attr.data-label-ink]="imageInk()?.label" [attr.data-heart-ink]="imageInk()?.heart">
       <a class="product-image" [routerLink]="route()" [attr.aria-label]="'Ver detalle de ' + product().name">
         <img
           [src]="imageUrl()"
@@ -32,7 +32,7 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
           [attr.height]="imageHeight()"
           [attr.loading]="priority() ? 'eager' : 'lazy'"
           [attr.fetchpriority]="priority() ? 'high' : null"
-          decoding="async" />
+          decoding="async" (load)="updateImageInk($event)" (error)="imageInk.set(null)" />
       </a>
       @if (badge()) {
         <span class="badge" [class.is-sold]="!orderable()">{{ badge() }}</span>
@@ -61,15 +61,15 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
           <p class="price is-sold"><strong>Agotado</strong></p>
         }
         @if (!orderable()) {
-          <button class="cta" type="button" disabled aria-label="Producto agotado">
+          <button class="cta lg-button lg-tertiary" type="button" disabled aria-label="Producto agotado">
             <svg lucidePlus [size]="actionIconSize()" [strokeWidth]="1.6" aria-hidden="true" />
           </button>
         } @else if (customizable()) {
-          <a class="cta" [routerLink]="route()" [attr.aria-label]="'Personalizar ' + product().name">
-            <svg lucideArrowRight [size]="actionIconSize()" [strokeWidth]="1.6" aria-hidden="true" />
+          <a class="cta lg-button lg-tertiary" [routerLink]="route()" [attr.aria-label]="'Personalizar ' + product().name">
+            <svg lucideSlidersHorizontal [size]="actionIconSize()" [strokeWidth]="1.6" aria-hidden="true" />
           </a>
         } @else {
-          <button class="cta" type="button" [attr.aria-label]="'Añadir ' + product().name + ' al carrito'" (click)="add($event)">
+          <button class="cta lg-button lg-tertiary" type="button" [attr.aria-label]="'Añadir ' + product().name + ' al carrito'" (click)="add($event)">
             <svg lucidePlus [size]="actionIconSize()" [strokeWidth]="1.6" aria-hidden="true" />
           </button>
         }
@@ -85,7 +85,7 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
       height: 100%;
       border: 1px solid color-mix(in srgb, var(--border-soft) 82%, transparent);
       border-radius: 12px;
-      background: var(--surface-0);
+      background: var(--purchase-panel, var(--surface-0));
       box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-soft) 35%, transparent);
       color: var(--text-main);
     }
@@ -107,7 +107,7 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
       object-fit: contain;
       object-position: center;
     }
-    :host(.is-sold-out) .product-image img { opacity: .72; filter: grayscale(.18); }
+
     .badge {
       position: absolute;
       z-index: 2;
@@ -127,6 +127,26 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .badge:not(.is-sold) {
+      top: calc(.3rem + 20px);
+      left: .55rem;
+      transform: translateY(-50%);
+      max-width: calc(100% - 40px - .9rem);
+      padding: 0;
+      background: none;
+      color: var(--label-ink, #163b53);
+      font-size: .64rem;
+      font-weight: 650;
+      text-shadow:
+        0 -.5px 0 rgb(232 246 255 / .65),
+        0 .75px 0 rgb(22 59 83 / .55),
+        0 1.5px 1px rgb(22 59 83 / .25);
+      letter-spacing: .015em;
+      text-transform: none;
+    }
+    .media[data-label-ink='dark'] { --label-ink: #163b53; }
+    .media[data-label-ink='light'] { --label-ink: #e8f6ff; }
+    .media[data-heart-ink='light'] { --heart-ink: #e8f6ff; }
     .badge.is-sold { background: color-mix(in srgb, var(--surface-0) 92%, var(--accent-red) 8%); }
     .favorite,
     .cta {
@@ -152,12 +172,17 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
       height: 40px;
       place-items: center;
       border: 0;
-      border-radius: 50%;
-      background: color-mix(in srgb, var(--surface-0) 88%, transparent);
-      color: var(--text-main);
+      border-radius: 10px;
+      background: transparent;
+      color: var(--heart-ink, #163b53);
+
       cursor: pointer;
     }
-    .favorite.is-on { color: var(--accent-red-text); }
+    .favorite.is-on { color: var(--lg-primary-high, var(--accent-red-text)); }
+    .favorite svg {
+      filter: drop-shadow(0 1px 1px var(--lg-shadow-color, #071323)) drop-shadow(0 0 1px var(--lg-specular, #f6faff));
+    }
+    .favorite:active svg { transform: scale(.9); }
     .favorite svg,
     .cta svg {
       display: block;
@@ -204,17 +229,16 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
     }
     .cta {
       display: grid;
-      width: 40px;
-      height: 40px;
-      flex: 0 0 40px;
+      width: 44px;
+      height: 44px;
+      flex: 0 0 44px;
       place-items: center;
-      border: 1px solid color-mix(in srgb, var(--border-soft) 88%, transparent);
-      border-radius: 50%;
-      background: var(--surface-1);
-      color: var(--text-main);
+      --lg-radius: 12px;
+      color: var(--lg-info);
       text-decoration: none;
       cursor: pointer;
     }
+    .cta.lg-button { padding: 0; }
     .cta:disabled {
       color: var(--text-soft);
       opacity: .55;
@@ -246,7 +270,7 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
       line-height: 1.2;
     }
     :host.is-compact .meta {
-      min-height: 34px;
+      min-height: 44px;
       margin-top: 0;
       gap: .2rem;
     }
@@ -264,6 +288,12 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
       padding: .08rem .28rem;
       font-size: .48rem;
     }
+    :host.is-compact .badge:not(.is-sold) {
+      top: calc(.2rem + 14px);
+      left: .35rem;
+      max-width: calc(100% - 28px - .65rem);
+      font-size: .58rem;
+    }
     :host.is-compact .favorite {
       top: .2rem;
       right: .2rem;
@@ -271,14 +301,18 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
       height: 28px;
     }
     :host.is-compact .cta {
-      width: 34px;
-      height: 34px;
-      flex: 0 0 34px;
+      width: 30px;
+      height: 30px;
+      flex: 0 0 30px;
+      --lg-radius: 9px;
     }
-    :host.is-compact .favorite::after,
-    :host.is-compact .cta::after {
-      inset: -8px;
+    :host.is-compact .cta.lg-tertiary {
+      min-height: 30px;
+      padding: 0;
+      --lg-button-tint: color-mix(in srgb, var(--lg-info) 5%, var(--lg-field));
     }
+    :host.is-compact .favorite::after { inset: -8px; }
+    :host.is-compact .cta::after { inset: -7px; }
     .product-image:focus-visible {
       outline: 3px solid color-mix(in srgb, var(--accent-green) 65%, transparent);
       outline-offset: -3px;
@@ -292,7 +326,6 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
     @media (hover: hover) and (pointer: fine) {
       :host { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
       .product-image img { transition: transform .22s ease; }
-      .cta { transition: background .2s ease, border-color .2s ease, color .2s ease; }
       :host:hover {
         z-index: 1;
         transform: translateY(-2px);
@@ -301,15 +334,12 @@ const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1543353071-873f17a7a08
       }
       :host:hover .product-image img { transform: none; }
       .product-name:hover { color: var(--accent-green); }
-      .cta:hover:not(:disabled) {
-        border-color: color-mix(in srgb, var(--accent-red) 55%, var(--border-soft));
-        background: var(--accent-red);
-        color: var(--on-accent);
-      }
-      .favorite:hover { background: var(--surface-1); }
+      .favorite:hover svg { transform: scale(1.12); }
+      .favorite:active svg { transform: scale(.9); }
     }
     @media (prefers-reduced-motion: reduce) {
       :host, .product-image img, .cta { transition: none; }
+      .favorite:is(:hover, :active) svg { transform: none; }
       :host:hover { transform: none; }
       :host:hover .product-image img { transform: none; }
     }
@@ -342,7 +372,7 @@ export class ProductCardComponent {
   readonly imageWidth = computed(() => this.isCompact() ? 360 : 800);
   readonly imageHeight = computed(() => this.isCompact() ? 360 : 800);
   readonly favoriteIconSize = computed(() => this.isCompact() ? 13 : 18);
-  readonly actionIconSize = computed(() => this.isCompact() ? 14 : 18);
+  readonly actionIconSize = computed(() => this.isCompact() ? 13 : 18);
   readonly imageUrl = computed(() => optimizedImageUrl(this.product().imageUrl || FALLBACK_IMAGE, this.imageWidth()));
   readonly srcset = computed(() => responsiveImageSrcset(this.product().imageUrl, this.isCompact() ? [160, 320, 400] : [360, 540, 720, 900]));
   readonly badge = computed(() => !this.orderable() ? 'Agotado' : this.customizable() ? 'Personalizable' : '');
@@ -351,6 +381,48 @@ export class ProductCardComponent {
     const category = this.categories.labelFor(product.category) || getProductCategoryLabel(product.category);
     return `${product.name}${category ? ` de la categoría ${category}` : ''} en ${BRAND_CONFIG.name}`;
   });
+
+  readonly imageInk = signal<{ label?: string; heart?: string } | null>(null);
+
+  updateImageInk(event: Event): void {
+    const image = event.target as HTMLImageElement;
+    const size = 32;
+    const canvas = image.ownerDocument.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext('2d');
+    if (!context || !image.naturalWidth || !image.naturalHeight) return;
+    const scale = size / Math.max(image.naturalWidth, image.naturalHeight);
+    const width = image.naturalWidth * scale;
+    const height = image.naturalHeight * scale;
+    context.drawImage(image, (size - width) / 2, (size - height) / 2, width, height);
+    const media = image.closest('.media');
+    const frame = image.getBoundingClientRect();
+    const sampleInk = (element: Element | null | undefined, threshold = .18) => {
+      if (!element || !frame.width || !frame.height) return undefined;
+      const rect = element.getBoundingClientRect();
+      const pixel = (offset: number, length: number) => Math.max(0, Math.min(size - 1, Math.floor(offset / length * size)));
+      const x = pixel(rect.left - frame.left, frame.width);
+      const y = pixel(rect.top - frame.top, frame.height);
+      const columns = pixel(rect.right - frame.left, frame.width) - x + 1;
+      const rows = pixel(rect.bottom - frame.top, frame.height) - y + 1;
+      const { data } = context.getImageData(x, y, columns, rows);
+      let luminance = 0;
+      let opaque = 0;
+      const linear = (value: number) => value <= 10 ? value / 3294.6 : ((value / 255 + .055) / 1.055) ** 2.4;
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index + 3] < 200) continue;
+        luminance += .2126 * linear(data[index]) + .7152 * linear(data[index + 1]) + .0722 * linear(data[index + 2]);
+        opaque++;
+      }
+      return opaque >= columns * rows * .6 ? (luminance / opaque >= threshold ? 'dark' : 'light') : undefined;
+    };
+    try {
+      this.imageInk.set({ label: sampleInk(media?.querySelector('.badge:not(.is-sold)'), .25), heart: sampleInk(media?.querySelector('.favorite svg')) });
+    } catch {
+      // Cross-origin imagery without canvas read permission uses petroleum ink.
+      this.imageInk.set(null);
+    }
+  }
 
   toggleFavorite(event?: Event): void {
     event?.preventDefault();

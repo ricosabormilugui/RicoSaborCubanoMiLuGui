@@ -1,26 +1,29 @@
-<section class="cart-page">
+<section class="cart-page lg-content">
   <header class="cart-head">
-    <h1>Tu pedido</h1>
+    <h1 class="purchase-title">Tu pedido</h1>
     @if (cart.items().length) {
       <p>Revisa los productos antes de continuar.</p>
     }
   </header>
 
   @if (!cart.items().length) {
-    <div class="empty">
-      <p>Tu carrito está vacío</p>
-      <a routerLink="/productos" class="btn btn-primary">Ver productos</a>
+    <div class="empty purchase-panel lg-panel">
+      <span class="purchase-emblem"><app-icon name="cart" crystal="basket" [size]="30" /></span>
+      <h2>Tu carrito está vacío</h2>
+      <p>Descubre nuestros productos y añade tus favoritos al carrito.</p>
+      <a routerLink="/productos" class="btn btn-primary lg-button lg-primary">Ver productos</a>
     </div>
   } @else {
     <div class="cart-layout">
-      <div class="lines" aria-label="Productos en el carrito">
+      <section class="lines purchase-panel lg-panel" aria-label="Productos en el carrito">
+        <h2>Productos</h2>
         @for (item of cart.items(); track item.productId) {
           <app-cart-line [item]="item" mode="cart" (removed)="onRemoved($event)" />
         }
-      </div>
-      <aside class="totals">
+      </section>
+      <aside class="totals purchase-panel lg-panel">
         <h2 class="totals-title">Resumen</h2>
-        <app-coupon-entry [context]="couponContext()" [cartMode]="true" />
+        <div class="cart-coupon"><app-coupon-entry [context]="couponContext()" [cartMode]="true" /></div>
         <div class="totals-lines">
           <div class="total-row">
             <span>Subtotal</span>
@@ -38,11 +41,11 @@
           </div>
         </div>
         @if (cart.hasStockConflicts()) {
-          <p class="stock-note">Revisa la disponibilidad de algunos productos antes de continuar.</p>
+          <p class="stock-note lg-notice lg-warning">Revisa la disponibilidad de algunos productos antes de continuar.</p>
         }
-        <a routerLink="/checkout" class="btn btn-primary checkout-btn" [class.is-disabled]="cart.hasStockConflicts()" [attr.aria-disabled]="cart.hasStockConflicts()">
+        <a routerLink="/checkout" class="btn btn-primary checkout-btn lg-button lg-primary" [class.is-disabled]="cart.hasStockConflicts()" [attr.aria-disabled]="cart.hasStockConflicts()">
           Continuar
-          <app-icon name="arrow" [size]="16" />
+          <app-icon name="cart" crystal="basket" [size]="16" />
         </a>
       </aside>
     </div>

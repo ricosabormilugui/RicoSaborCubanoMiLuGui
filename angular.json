@@ -91,7 +91,14 @@
             "development": {
               "optimization": false,
               "extractLicenses": false,
-              "sourceMap": true
+              "sourceMap": true,
+              "tsConfig": "tsconfig.development.json",
+              "fileReplacements": [
+                {
+                  "replace": "src/main.ts",
+                  "with": "src/main.development.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"

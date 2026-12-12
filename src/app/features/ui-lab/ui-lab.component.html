@@ -1,0 +1,332 @@
+<div class="lab lg-scope" [attr.data-theme]="theme()" [style]="opticalStyles()">
+  <header class="lab-header">
+    <div class="brand">
+      <img [src]="logo()" alt="" width="44" height="44" />
+      <span>{{ brand }} <small>UI Design Lab</small></span>
+    </div>
+    <nav aria-label="Secciones del laboratorio">
+      <button type="button" class="nav-link" (click)="samples.scrollIntoView()">Componentes</button>
+      <button type="button" class="nav-link" (click)="compositions.scrollIntoView()">Composiciones</button>
+    </nav>
+    <div class="theme-switch" role="group" aria-label="Tema del laboratorio">
+      <button type="button" [attr.aria-pressed]="theme() === 'dark'" (click)="theme.set('dark')">
+        <lab-icon name="moon" /> <span>Oscuro</span>
+      </button>
+      <button type="button" [attr.aria-pressed]="theme() === 'light'" (click)="theme.set('light')">
+        <lab-icon name="sun" /> <span>Claro</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="content">
+    <section class="intro" aria-labelledby="lab-title">
+      <div>
+        <p class="eyebrow">MIXSABOR · Laboratorio de interfaz</p>
+        <h1 id="lab-title">Liquid <span>Glass</span></h1>
+      </div>
+      <p>Prueba el cristal en los controles de compra. Ajusta la luz, la transparencia y el relieve en tiempo real.</p>
+    </section>
+
+    <div class="workbench">
+      <section class="stage glass" aria-labelledby="stage-title">
+        <div class="stage-art" aria-hidden="true">
+          <div class="ring ring-outer"></div><div class="ring ring-inner"></div>
+          <div class="crystal-orb"><lab-icon name="basket" /></div>
+        </div>
+        <header class="stage-head">
+          <h2 id="stage-title">{{ theme() === 'dark' ? 'Dark Crystal' : 'Light Crystal' }}</h2>
+          <span>{{ selectedPreset() ?? 'Ajuste manual' }}</span>
+        </header>
+        <div class="stage-samples">
+          <button type="button" class="glass-button primary" (click)="openPanel(dialog, 'confirm')">
+            <lab-icon name="confirmed" /> Confirmar pedido
+          </button>
+          <button type="button" class="glass-button secondary" (click)="openPanel(dialog, 'search')">
+            <lab-icon name="search" /> Buscar
+          </button>
+          <button type="button" class="glass-button icon-button circular" aria-label="Abrir notificaciones" (click)="openPanel(dialog, 'notifications')"><lab-icon name="bell" /></button>
+        </div>
+      </section>
+
+      <section class="inspector glass" aria-labelledby="inspector-title">
+        <div class="panel-heading">
+          <h2 id="inspector-title">Óptica del cristal</h2>
+          <button type="button" class="plain icon-button" aria-label="Restablecer ajustes iniciales" title="Restablecer ajustes iniciales" (click)="applyPreset('Liquid Glass')"><lab-icon name="refresh" /></button>
+        </div>
+        <div class="presets" role="group" aria-label="Presets de cristal">
+          @for (preset of presetOptions; track preset) {
+            <button type="button" class="glass-button" [attr.aria-pressed]="selectedPreset() === preset" (click)="applyPreset(preset)">{{ preset }}</button>
+          }
+        </div>
+        <div class="sliders">
+          @for (control of controls; track control.key) {
+            <label>
+              <span>{{ control.label }} <output>{{ settings()[control.key] }}{{ control.unit }}</output></span>
+              <input type="range" #slider [min]="control.min" [max]="control.max" [value]="settings()[control.key]"
+                [attr.aria-valuetext]="settings()[control.key] + control.unit" (input)="updateSetting(control.key, slider.value)" />
+            </label>
+          }
+        </div>
+      </section>
+    </div>
+
+    <section class="chapter" #samples aria-labelledby="components-title">
+      <div class="chapter-head">
+        <h2 id="components-title">Componentes</h2>
+        <p>Acciones, superficies y estados con el mismo volumen óptico.</p>
+      </div>
+      <div class="panel-grid">
+        <article class="glass panel">
+          <h3>Botones</h3>
+          <div class="button-list">
+            @for (button of buttonSamples; track button.label) {
+              <button type="button" class="glass-button" [class]="button.appearance"
+                (click)="button.appearance === 'primary' || button.appearance === 'danger' ? openPanel(dialog, 'confirm', button.appearance === 'danger') : toast.set(button.label + ' · Acción de demostración')">
+                <lab-icon [name]="button.icon" /> {{ button.label }}
+              </button>
+            }
+            <button type="button" class="glass-button icon-button circular" aria-label="Buscar producto" (click)="openPanel(dialog, 'search')"><lab-icon name="search" /></button>
+            <button type="button" class="glass-button icon-button" aria-label="Actualizar muestra" (click)="runLoadingSample()"><lab-icon name="refresh" /></button>
+          </div>
+          <div class="state-row">
+            <button type="button" class="glass-button secondary" disabled>Deshabilitado</button>
+            <button type="button" class="glass-button secondary" [disabled]="loading()" [attr.aria-busy]="loading()" (click)="runLoadingSample()">
+              <lab-icon name="refresh" [class.spinner]="loading()" /> {{ loading() ? 'Cargando…' : 'Simular carga' }}
+            </button>
+            <span class="tip-wrap">
+              <button type="button" class="plain icon-button" aria-label="Información de la muestra" aria-describedby="lab-tooltip"><lab-icon name="info" /></button>
+              <span id="lab-tooltip" role="tooltip">Las acciones son simuladas.</span>
+            </span>
+          </div>
+        </article>
+
+        <article class="glass panel">
+          <h3>Alertas y estados</h3>
+          <div class="badges">
+            <span class="badge positive"><lab-icon name="confirmed" /> Confirmado</span>
+            <span class="badge warning"><lab-icon name="pending" /> Pago pendiente</span>
+          </div>
+          <p class="notice positive"><lab-icon name="check" /> Dirección guardada.</p>
+          <p class="notice warning"><lab-icon name="warning" /> La reserva de pago vence en dos horas.</p>
+          <p class="notice danger"><lab-icon name="cancel" /> Revisa el código de descuento.</p>
+          <div class="divider"></div>
+          <button type="button" class="glass-button outline" (click)="toast.set('Vista previa actualizada.')"><lab-icon name="refresh" /> Mostrar aviso</button>
+        </article>
+      </div>
+
+      <article class="glass panel gallery">
+        <h3>Familia de iconos</h3>
+        <p class="muted">Trazo lineal, botón circular y superficie cuadrada.</p>
+        @for (group of iconGroups; track group.label) {
+          <h4>{{ group.label }}</h4>
+          <ul class="icon-grid">
+            @for (example of group.examples; track example[0]) {
+              <li>
+                <div class="icon-versions" aria-hidden="true">
+                  <lab-icon [name]="example[0]" />
+                  <span class="glass-button icon-swatch circular"><lab-icon [name]="example[0]" /></span>
+                  <span class="glass-button icon-swatch"><lab-icon [name]="example[0]" /></span>
+                </div>
+                <span>{{ example[1] }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </article>
+
+      <article class="glass panel shell-demo">
+        <h3>Capas flotantes</h3>
+        <nav class="demo-navbar" aria-label="Barra de navegación de demostración">
+          <button type="button" class="glass-button icon-button circular" aria-label="Abrir menú de demostración" (click)="openPanel(dialog, 'menu')"><lab-icon name="menu" /></button>
+          <strong>{{ brand }}</strong>
+          <div class="demo-actions">
+            <button type="button" class="glass-button icon-button" aria-label="Buscar en la demostración" (click)="openPanel(dialog, 'search')"><lab-icon name="search" /></button>
+            <button type="button" class="glass-button icon-button" aria-label="Notificaciones de demostración" (click)="openPanel(dialog, 'notifications')"><lab-icon name="bell" /></button>
+            <details class="user-menu">
+              <summary class="glass-button icon-button" aria-label="Abrir menú de usuario"><lab-icon name="user" /></summary>
+              <div class="glass dropdown">
+                <button type="button" class="plain" (click)="toast.set('Perfil de demostración.')"><lab-icon name="user" /> Mi perfil</button>
+                <button type="button" class="plain" (click)="toast.set('Mis pedidos de demostración.')"><lab-icon name="orders" /> Mis pedidos</button>
+                <button type="button" class="plain" (click)="toast.set('Sesión de demostración cerrada.')"><lab-icon name="logout" /> Cerrar sesión</button>
+              </div>
+            </details>
+          </div>
+        </nav>
+        <div class="demo-footer">
+          <strong>{{ brand }}</strong>
+          <button type="button" class="plain" (click)="cookies.set(!cookies())"><lab-icon name="info" /> Preferencias de cookies</button>
+          <button type="button" class="glass-button whatsapp" (click)="toast.set('Contacto por WhatsApp de demostración.')"><lab-icon name="whatsapp" /> Contacto</button>
+        </div>
+        @if (cookies()) {
+          <div class="glass cookie-demo" role="region" aria-label="Banner de cookies de demostración">
+            <div><strong>Preferencias de cookies</strong><p>Practica la selección en esta demostración local.</p></div>
+            <label class="inline"><input type="checkbox" class="switch" role="switch" [checked]="marketingCookies()" (change)="marketingCookies.set(!marketingCookies())" /> Marketing</label>
+            <button type="button" class="glass-button secondary" (click)="cookies.set(false); toast.set('Preferencias de demostración guardadas.')"><lab-icon name="save" /> Guardar preferencias</button>
+          </div>
+        }
+      </article>
+    </section>
+
+    <section class="chapter" #compositions aria-labelledby="compositions-title">
+      <div class="chapter-head">
+        <h2 id="compositions-title">Composiciones</h2>
+        <p>Pruebas de compra con datos simulados.</p>
+      </div>
+      <div class="compositions-grid">
+        <article class="glass panel checkout-demo" aria-labelledby="checkout-title">
+          <div class="panel-heading demo-title">
+            <h3 id="checkout-title">Checkout</h3>
+            <button type="button" class="plain" (click)="tab.set('Contacto'); toast.set('Edición de pedido de demostración.')"><lab-icon name="edit" /> Editar pedido</button>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Secciones del checkout">
+            @for (name of tabs; track name; let index = $index) {
+              <button type="button" role="tab" [id]="'lab-tab-' + index" [attr.aria-controls]="'lab-panel-' + index"
+                [attr.aria-selected]="tab() === name" [attr.tabindex]="tab() === name ? 0 : -1"
+                (click)="tab.set(name)" (keydown)="activateTab($event, index)">{{ name }}</button>
+            }
+          </div>
+          <div role="tabpanel" id="lab-panel-0" aria-labelledby="lab-tab-0" [hidden]="tab() !== 'Contacto'">
+            <form class="demo-form" novalidate (submit)="submitContact($event)">
+              <label>Nombre completo <input type="text" name="name" autocomplete="off" placeholder="Ana García" required /></label>
+              <label>Correo electrónico <input type="email" name="email" autocomplete="off" placeholder="ana@ejemplo.test" required /></label>
+              <label>Teléfono <input type="tel" name="phone" autocomplete="off" placeholder="600 000 000" /></label>
+              <label>Preferencia de contacto <select name="contact"><option>Correo electrónico</option><option>Teléfono</option></select></label>
+              <label class="wide">Observaciones <textarea name="notes" rows="2" placeholder="Indicaciones para tu pedido"></textarea></label>
+              <label class="inline wide"><input type="checkbox" /> Acepto las condiciones de la demostración.</label>
+              @if (formError()) { <p class="notice danger wide" role="alert"><lab-icon name="warning" /> {{ formError() }}</p> }
+              <div class="wide"><button type="submit" class="glass-button secondary"><lab-icon name="save" /> Guardar cambios</button></div>
+            </form>
+          </div>
+          <div role="tabpanel" id="lab-panel-1" aria-labelledby="lab-tab-1" [hidden]="tab() !== 'Entrega'">
+            <fieldset>
+              <legend>Modalidad de entrega</legend>
+              <div class="segmented" role="group" aria-label="Modalidad">
+                <button type="button" [attr.aria-pressed]="delivery() === 'pickup'" (click)="delivery.set('pickup')"><lab-icon name="store" /> Recogida</button>
+                <button type="button" [attr.aria-pressed]="delivery() === 'delivery'" (click)="delivery.set('delivery')"><lab-icon name="truck" /> Domicilio</button>
+              </div>
+            </fieldset>
+            <div class="demo-form">
+              @if (delivery() === 'delivery') {
+                <label class="wide">Dirección <input type="text" name="address" placeholder="Calle Mayor 10" /></label>
+              }
+              <label>Fecha <input type="date" name="date" /></label>
+              <fieldset>
+                <legend>Franja horaria</legend>
+                <div class="slots">
+                  @for (time of slots; track time; let last = $last) {
+                    <button type="button" class="glass-button outline" [attr.aria-pressed]="slot() === time" [disabled]="last" (click)="slot.set(time)">{{ time }}</button>
+                  }
+                </div>
+              </fieldset>
+            </div>
+          </div>
+          <div role="tabpanel" id="lab-panel-2" aria-labelledby="lab-tab-2" [hidden]="tab() !== 'Pago'">
+            <fieldset>
+              <legend>Método de pago</legend>
+              <div class="payment-methods">
+                <label class="inline"><input type="radio" name="lab-payment" [checked]="payment() === 'bizum'" (change)="payment.set('bizum')" /><lab-icon name="bizum" /> Bizum</label>
+                <label class="inline"><input type="radio" name="lab-payment" [checked]="payment() === 'cash'" (change)="payment.set('cash')" /><lab-icon name="cash" /> Efectivo</label>
+              </div>
+            </fieldset>
+            @if (payment() === 'bizum') {
+              <div class="bizum-demo">
+                <h4><lab-icon name="bizum" /> Pago por Bizum</h4>
+                <ol>
+                  <li><strong>Confirma tu pedido</strong><span>Recibirás por email los datos necesarios para realizar el pago.</span></li>
+                  <li><strong>Realiza el pago y envía el justificante</strong><span>Tras pagar, envíalo por correo o WhatsApp con tu número de pedido.</span></li>
+                  <li><strong>Verificación y confirmación</strong><span>Confirmaremos tu pedido al verificar el pago.</span></li>
+                </ol>
+              </div>
+            } @else {
+              <p class="notice"><lab-icon name="cash" /> Pago al recoger o recibir el pedido.</p>
+            }
+          </div>
+          <button type="button" class="glass-button primary confirm-button" (click)="openPanel(dialog, 'confirm')"><lab-icon name="confirmed" /> Confirmar pedido</button>
+        </article>
+
+        <article class="glass panel order-summary" aria-labelledby="summary-title">
+          <h3 id="summary-title">Tu pedido</h3>
+          <div class="order-line">
+            <div class="glass-button icon-swatch"><lab-icon name="basket" /></div>
+            <div><strong>Croquetas de jamón</strong><small>Ración de 6 unidades</small></div>
+          </div>
+          <div class="quantity" aria-label="Cantidad de raciones">
+            <button type="button" class="glass-button icon-button" aria-label="Reducir cantidad" [disabled]="quantity() === 1" (click)="changeQuantity(-1)"><lab-icon name="minus" /></button>
+            <output aria-live="polite">{{ quantity() }}</output>
+            <button type="button" class="glass-button icon-button" aria-label="Añadir cantidad" [disabled]="quantity() === 9" (click)="changeQuantity(1)"><lab-icon name="plus" /></button>
+          </div>
+          <dl class="summary-numbers">
+            <div><dt>Subtotal</dt><dd>{{ money.format(quantity() * 12) }}</dd></div>
+            <div><dt>Descuento</dt><dd class="positive">−{{ money.format(quantity() * 1.2) }}</dd></div>
+            <div><dt>Entrega</dt><dd>{{ delivery() === 'pickup' ? 'Recogida gratuita' : money.format(5) }}</dd></div>
+            <div class="total"><dt>Total</dt><dd>{{ money.format(quantity() * 10.8 + (delivery() === 'delivery' ? 5 : 0)) }}</dd></div>
+          </dl>
+        </article>
+      </div>
+      <div class="panel-grid">
+        <article class="glass panel received">
+          <div class="panel-heading"><h3><lab-icon name="confirmed" /> Pedido recibido</h3><span class="badge" [class.positive]="confirmed()" [class.warning]="!confirmed()"><lab-icon [name]="confirmed() ? 'check' : 'pending'" /> {{ confirmed() ? 'Confirmado' : 'Pago pendiente' }}</span></div>
+          <dl class="metrics">
+            <div><dt>Pedido</dt><dd>MLG-2048</dd></div>
+            <div><dt>Total</dt><dd>{{ money.format(21.6) }}</dd></div>
+            <div><dt>Reserva</dt><dd>2 h</dd></div>
+          </dl>
+          <p class="muted">El equipo revisará el pago de este pedido de ejemplo.</p>
+        </article>
+        <article class="glass panel empty-state">
+          <div class="glass-button icon-swatch circular"><lab-icon name="basket" /></div>
+          <h3>Tu carrito está vacío</h3>
+          <p class="muted">Añade algo del catálogo de demostración.</p>
+          <button type="button" class="glass-button secondary" (click)="openPanel(dialog, 'search')"><lab-icon name="search" /> Buscar productos</button>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <dialog #dialog class="glass floating" [class.drawer]="panel() === 'notifications'" aria-labelledby="dialog-title">
+    <div class="panel-heading">
+      <h2 id="dialog-title">
+        @switch (panel()) {
+          @case ('search') { Buscar productos }
+          @case ('notifications') { Notificaciones }
+          @case ('confirm') { {{ destructive() ? 'Eliminar producto de prueba' : 'Confirmar pedido de prueba' }} }
+          @case ('menu') { Menú de demostración }
+        }
+      </h2>
+      <button type="button" class="plain icon-button" aria-label="Cerrar panel" (click)="dialog.close()"><lab-icon name="close" /></button>
+    </div>
+    @switch (panel()) {
+      @case ('search') {
+        <label class="search-label">Buscar <input #queryInput type="search" placeholder="Croquetas, tarta, tamal…" [value]="query()" (input)="query.set(queryInput.value)" /></label>
+        <ul class="results" aria-label="Sugerencias">
+          @for (product of suggestions(); track product) {
+            <li><button type="button" class="plain" (click)="dialog.close(); toast.set('Seleccionado: ' + product)"><lab-icon name="search" /> {{ product }}</button></li>
+          } @empty { <li class="muted">Sin coincidencias.</li> }
+        </ul>
+      }
+      @case ('notifications') {
+        <p class="notice" [class.positive]="!unread()"><lab-icon name="bell" /> {{ unread() ? 'Tu pedido de prueba está pendiente de pago.' : 'No tienes avisos sin leer.' }}</p>
+        <button type="button" class="glass-button secondary" [disabled]="!unread()" (click)="unread.set(false)"><lab-icon name="check" /> Marcar como leída</button>
+      }
+      @case ('confirm') {
+        <p class="muted">Esta confirmación solo cambia la vista previa del laboratorio.</p>
+        <div class="button-list">
+          <button type="button" class="glass-button outline" (click)="dialog.close()"><lab-icon name="cancel" /> Cancelar</button>
+          <button type="button" class="glass-button" [class.danger]="destructive()" [class.primary]="!destructive()" (click)="confirmSample(dialog)"><lab-icon [name]="destructive() ? 'trash' : 'confirmed'" /> {{ destructive() ? 'Eliminar' : 'Confirmar' }}</button>
+        </div>
+      }
+      @case ('menu') {
+        <div class="results">
+          <button type="button" class="plain" (click)="dialog.close(); samples.scrollIntoView()"><lab-icon name="menu" /> Componentes</button>
+          <button type="button" class="plain" (click)="dialog.close(); compositions.scrollIntoView()"><lab-icon name="orders" /> Composiciones</button>
+        </div>
+      }
+    }
+  </dialog>
+
+  <div class="toast-region" aria-live="polite" aria-atomic="true">
+    @if (toast()) {
+      <div class="glass toast"><lab-icon name="check" /><span>{{ toast() }}</span><button type="button" class="plain icon-button" aria-label="Cerrar aviso" (click)="toast.set('')"><lab-icon name="close" /></button></div>
+    }
+  </div>
+</div>

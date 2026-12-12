@@ -1,5 +1,5 @@
-<section class="detail-page" [class.has-sticky]="showStickyPurchase()" [attr.aria-busy]="isLoadingDetail()">
-  <button class="back-link" type="button" (click)="backToProducts()">← Volver a productos</button>
+<section class="detail-page lg-commercial" [class.has-sticky]="showStickyPurchase()" [attr.aria-busy]="isLoadingDetail()">
+  <button class="back-link lg-button lg-tertiary" type="button" (click)="backToProducts()"><svg lucideLayoutGrid [size]="17" aria-hidden="true" /> Volver al catálogo</button>
 
   <div class="detail-skeleton" *ngIf="isLoadingDetail(); else productState" aria-label="Cargando producto">
     <div class="hero-frame skeleton-block"></div>
@@ -100,11 +100,11 @@
           </header>
 
           <section
-            class="configurator"
+            class="configurator lg-panel"
             *ngIf="isCustomCake(product()!) && customizationGroups(product()!).length"
             [attr.aria-labelledby]="'config-title'">
             <header class="config-head">
-              <h2 id="config-title">Personaliza tu encargo</h2>
+              <h2 id="config-title"><svg lucideSlidersHorizontal [size]="19" aria-hidden="true" /> Personaliza tu encargo</h2>
               <p>Elige las opciones. El precio se actualiza al instante.</p>
             </header>
 
@@ -118,7 +118,7 @@
               [attr.data-layout]="groupLayout(group)">
               <legend>
                 <span class="group-title">
-                  <span class="group-check" *ngIf="isGroupComplete(group)" aria-hidden="true">✓</span>
+                  <span class="group-check" *ngIf="isGroupComplete(group)" aria-hidden="true"><app-icon name="close" crystal="check" [size]="13" /></span>
                   {{ group.label }}
                 </span>
                 <span class="group-meta">{{ group.required ? 'Obligatorio' : 'Opcional' }} · {{ group.selectionType === 'multiple' ? 'Puedes elegir varias' : (group.required ? 'Una opción' : 'Máximo una opción') }}</span>
@@ -131,7 +131,7 @@
                 [attr.role]="group.selectionType === 'multiple' ? 'group' : 'radiogroup'"
                 [attr.aria-label]="group.label">
                 <button
-                  class="option"
+                  class="option lg-choice"
                   type="button"
                   *ngFor="let option of visibleOptions(group); trackBy: trackOption"
                   [class.is-selected]="isOptionSelected(group.key, option)"
@@ -157,16 +157,16 @@
             </fieldset>
           </section>
 
-          <div class="summary" *ngIf="isCustomCake(product()!) && configurationSummary(product()!).length">
+          <div class="summary lg-panel" *ngIf="isCustomCake(product()!) && configurationSummary(product()!).length">
             <h2>Tu selección</h2>
             <p>{{ configurationSummary(product()!).join(' · ') }}</p>
           </div>
 
           <div class="buy-row" #purchaseAnchor>
             <div class="qty" role="group" [attr.aria-label]="'Cantidad, mínimo ' + minimumQuantity(product()!)">
-              <button type="button" (click)="adjustQuantity(-1)" [disabled]="!canDecrease(product()!)" aria-label="Reducir cantidad">−</button>
-              <span aria-live="polite">{{ quantity() }}</span>
-              <button type="button" (click)="adjustQuantity(1)" [disabled]="!canIncrease(product()!)" aria-label="Aumentar cantidad">+</button>
+              <button class="lg-button lg-icon-button" type="button" (click)="adjustQuantity(-1)" [disabled]="!canDecrease(product()!)" aria-label="Reducir cantidad"><app-icon name="close" crystal="minus" [size]="18" /></button>
+              <output aria-live="polite">{{ quantity() }}</output>
+              <button class="lg-button lg-icon-button" type="button" (click)="adjustQuantity(1)" [disabled]="!canIncrease(product()!)" aria-label="Aumentar cantidad"><app-icon name="close" crystal="plus" [size]="18" /></button>
             </div>
             <app-add-to-cart-button
               #detailAddCta
@@ -183,8 +183,8 @@
 
       <section class="details" *ngIf="showDetails(product()!)">
         <h2>Detalles del producto</h2>
-        <div class="details-copy" *ngIf="hasExtendedDescription(product()!) || hasProductFoodInformation(product()!) || showLegacyIngredients(product()!)">
-          <article *ngIf="hasExtendedDescription(product()!)">
+        <div class="details-copy lg-commercial-surface" *ngIf="hasExtendedDescription(product()!) || hasProductFoodInformation(product()!) || showLegacyIngredients(product()!)">
+          <article class="product-description" *ngIf="hasExtendedDescription(product()!)">
             <h3>Descripción</h3>
             <p>{{ product()!.description }}</p>
           </article>
@@ -250,9 +250,9 @@
         </div>
       </section>
 
-      <div class="sticky-buy" *ngIf="showStickyPurchase()" role="region" aria-label="Comprar producto">
+      <div class="sticky-buy lg-commercial-surface" *ngIf="showStickyPurchase()" role="region" aria-label="Comprar producto">
         <strong>{{ customizedTotal(product()!) | currency:'EUR' }}</strong>
-        <button class="btn btn-primary" type="button" [disabled]="!canAdd(product()!)" (click)="addToCartWithFreshStock(product()!, quantity(), $event)">Añadir al carrito</button>
+        <button class="btn btn-primary lg-button lg-primary" type="button" [disabled]="!canAdd(product()!)" (click)="addToCartWithFreshStock(product()!, quantity(), $event)"><app-icon name="cart" crystal="basket" [size]="18" /> Añadir al carrito</button>
       </div>
     </ng-container>
   </ng-template>
@@ -261,7 +261,7 @@
     <div class="not-found">
       <h1>Producto no encontrado</h1>
       <p>{{ detailError() || 'No encontramos el producto solicitado. Puede que ya no esté disponible o que el enlace no sea correcto.' }}</p>
-      <a class="btn btn-primary" routerLink="/productos">Volver a productos</a>
+      <a class="btn btn-primary lg-button lg-primary" routerLink="/productos"><svg lucideLayoutGrid [size]="17" aria-hidden="true" /> Volver al catálogo</a>
     </div>
   </ng-template>
 </section>

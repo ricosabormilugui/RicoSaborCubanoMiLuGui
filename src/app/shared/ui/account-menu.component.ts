@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, HostListener, inject, output, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, inject, input, output, signal } from '@angular/core';
 import { NavigationStart, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CustomerAuthService } from '../../core/services/customer-auth.service';
@@ -12,28 +12,28 @@ import { IconComponent } from './icon.component';
   imports: [CommonModule, RouterLink, IconComponent],
   template: `
     <button
-      class="icon-btn"
+      class="icon-btn lg-nav-action"
       type="button"
       (click)="toggle()"
       [attr.aria-label]="auth.isAuthenticated() ? 'Abrir menú de cuenta' : 'Acceder a tu cuenta'"
-      [attr.title]="auth.isAuthenticated() ? 'Abrir menú de cuenta' : 'Acceder a tu cuenta'"
+      [attr.title]="liquidGlass() ? null : (auth.isAuthenticated() ? 'Abrir menú de cuenta' : 'Acceder a tu cuenta')" [attr.data-lg-tooltip]="auth.isAuthenticated() ? 'Abrir menú de cuenta' : 'Acceder a tu cuenta'"
       [attr.aria-expanded]="open()"
       aria-haspopup="menu"
       aria-controls="account-menu">
-      <app-icon name="user" />
+      <app-icon name="user" [crystal]="liquidGlass() ? 'user' : null" />
     </button>
 
-    <div class="dropdown" *ngIf="open()" id="account-menu" role="menu">
+    <div class="dropdown lg-panel lg-float" *ngIf="open()" id="account-menu" role="menu">
       <ng-container *ngIf="!auth.isAuthenticated(); else loggedMenu">
-        <button type="button" role="menuitem" (click)="goLogin()">Iniciar sesión</button>
-        <button type="button" role="menuitem" (click)="goRegister()">Registro</button>
+        <button type="button" class="lg-plain" role="menuitem" (click)="goLogin()">Iniciar sesión</button>
+        <button type="button" class="lg-plain" role="menuitem" (click)="goRegister()">Registro</button>
       </ng-container>
 
       <ng-template #loggedMenu>
-        <a *ngIf="!auth.isAdminAccount()" routerLink="/favoritos" role="menuitem" (click)="close()">Mis favoritos</a>
-        <a routerLink="/mis-notificaciones" role="menuitem" (click)="close()">Mis notificaciones</a>
-        <button type="button" role="menuitem" (click)="goOrders()">Mis pedidos</button>
-        <button type="button" role="menuitem" (click)="logout()">Salir</button>
+        <a *ngIf="!auth.isAdminAccount()" routerLink="/favoritos" class="lg-plain" role="menuitem" (click)="close()">Mis favoritos</a>
+        <a routerLink="/mis-notificaciones" class="lg-plain" role="menuitem" (click)="close()">Mis notificaciones</a>
+        <button type="button" class="lg-plain" role="menuitem" (click)="goOrders()">Mis pedidos</button>
+        <button type="button" class="lg-plain" role="menuitem" (click)="logout()">Salir</button>
       </ng-template>
     </div>
   `,
@@ -78,8 +78,11 @@ import { IconComponent } from './icon.component';
       min-width: 150px;
       padding: 8px;
       border: 1px solid color-mix(in srgb, var(--border-soft) 75%, transparent);
-      border-radius: 10px;
-      background: var(--surface-0);
+      border-radius: var(--purchase-radius, 10px);
+      background: var(--purchase-float, var(--surface-0));
+      box-shadow: var(--purchase-float-shadow, none);
+      -webkit-backdrop-filter: var(--purchase-float-filter, none);
+      backdrop-filter: var(--purchase-float-filter, none);
       animation: fadeIn .2s ease;
     }
 
@@ -91,7 +94,10 @@ import { IconComponent } from './icon.component';
       border: 0;
       color: var(--text-main);
       padding: 8px;
-      border-radius: 8px;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      border-radius: var(--purchase-control, 8px);
       text-align: left;
       cursor: pointer;
     }
@@ -107,7 +113,7 @@ import { IconComponent } from './icon.component';
       }
 
       .dropdown {
-        min-width: min(220px, calc(100vw - 16px));
+        min-width: min(200px, calc(100vw - 24px));
       }
 
       .dropdown button,
@@ -131,6 +137,7 @@ import { IconComponent } from './icon.component';
 })
 export class AccountMenuComponent {
   readonly opened = output<void>();
+  readonly liquidGlass = input(false);
 
   readonly auth = inject(CustomerAuthService);
   readonly open = signal(false);

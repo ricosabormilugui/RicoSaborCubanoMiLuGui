@@ -59,7 +59,7 @@ test('Mis favoritos reutiliza app-product-card, grid del cat√°logo y estado vac√
     read('src/app/shared/ui/product-card.component.ts')
   ]);
 
-  assert.match(template, /<h1>Mis favoritos<\/h1>/);
+  assert.match(template, /<h1\b[^>]*>Mis favoritos<\/h1>/);
   assert.match(template, /app-product-card/);
   assert.match(template, /\[addAction\]="addAction\(product\)"/);
   assert.doesNotMatch(template, /<app-(?!product-card)[\w-]*card/);

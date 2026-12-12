@@ -123,7 +123,7 @@ test('C: stock máximo no anima', () => {
 
 test('D: personalizable sin configurar no anima un falso add', () => {
   const source = card();
-  assert.match(source, /@else if \(customizable\(\)\) \{[\s\S]*<a class="cta" \[routerLink\]="route\(\)"/);
+  assert.match(source, /@else if \(customizable\(\)\) \{[\s\S]*<a class="cta(?:\s[^"]*)?" \[routerLink\]="route\(\)"/);
   assert.match(source, /if \(this\.customizable\(\)\) \{[\s\S]*this\.router\.navigate\(this\.route\(\)\);[\s\S]*return;/);
   assert.match(liveAdd(), /if \(isProductCustomizable\(product\)\) \{[\s\S]*return false;/);
   assert.match(detail(), /hasAllRequiredCustomizations[\s\S]*return false;/);

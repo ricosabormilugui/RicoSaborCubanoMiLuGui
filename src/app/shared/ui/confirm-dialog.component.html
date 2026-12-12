@@ -1,14 +1,14 @@
-<dialog #dialog class="confirm-dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message"
+<dialog #dialog class="confirm-dialog lg-panel lg-float" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message"
   (cancel)="onCancel($event)" (keydown)="trapFocus($event)">
   @if (dialogs.current(); as options) {
     <div class="dialog-content" [class.danger]="options.variant === 'danger'">
-      <div class="dialog-symbol" aria-hidden="true">{{ options.variant === 'danger' ? '!' : '?' }}</div>
+      <div class="dialog-symbol" aria-hidden="true">@if (liquidGlass()) { <app-icon name="close" [crystal]="options.variant === 'danger' ? 'warning' : 'info'" /> } @else { {{ options.variant === 'danger' ? '!' : '?' }} }</div>
       <span class="dialog-kicker">{{ options.variant === 'danger' ? 'Acción destructiva' : 'Confirmar acción' }}</span>
       <h2 id="confirm-title">{{ options.title }}</h2>
       <p id="confirm-message">{{ options.message }}</p>
       <div class="dialog-actions">
-        <button data-cancel autofocus type="button" class="btn" (click)="finish(false)">{{ options.cancelText }}</button>
-        <button type="button" class="btn" [class.btn-danger]="options.variant === 'danger'" [class.btn-primary]="options.variant !== 'danger'" (click)="finish(true)">{{ options.confirmText }}</button>
+        <button data-cancel autofocus type="button" class="btn lg-button lg-outline" (click)="finish(false)">@if (liquidGlass()) { <app-icon name="close" crystal="cancel" /> } {{ options.cancelText }}</button>
+        <button type="button" class="btn lg-button" [class.lg-danger]="options.variant === 'danger'" [class.lg-primary]="options.variant !== 'danger'" [class.btn-danger]="options.variant === 'danger'" [class.btn-primary]="options.variant !== 'danger'" (click)="finish(true)">@if (liquidGlass()) { <app-icon name="close" [crystal]="options.variant === 'danger' ? 'trash' : 'confirmed'" /> } {{ options.confirmText }}</button>
       </div>
     </div>
   }

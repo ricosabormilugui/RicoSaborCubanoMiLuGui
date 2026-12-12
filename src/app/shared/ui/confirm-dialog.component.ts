@@ -1,16 +1,19 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, ElementRef, OnDestroy, afterRenderEffect, inject, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, afterRenderEffect, inject, input, viewChild } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { IconComponent } from './icon.component';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 
 @Component({
   selector: 'app-confirm-dialog',
   standalone: true,
+  imports: [IconComponent],
   templateUrl: './confirm-dialog.component.html',
   styleUrl: './confirm-dialog.component.scss'
 })
 export class ConfirmDialogComponent implements OnDestroy {
+  readonly liquidGlass = input(false);
   readonly dialogs = inject(ConfirmDialogService);
   private readonly document = inject(DOCUMENT);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');

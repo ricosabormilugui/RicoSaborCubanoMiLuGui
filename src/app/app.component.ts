@@ -13,6 +13,7 @@ import { NotificationBellComponent } from './shared/ui/notification-bell.compone
 import { matchesProductSearch } from './core/models/product-filter';
 import { Product } from './core/models/product.model';
 import { ThemeService } from './core/services/theme.service';
+import { liquidGlassDefaults, liquidGlassStyles } from './shared/ui/liquid-glass-settings';
 import { NewsletterService } from './core/services/newsletter.service';
 import { LEGAL_NAV_LINKS } from './core/config/legal-links.config';
 import { CookieConsentService } from './core/services/cookie-consent.service';
@@ -31,17 +32,14 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
   standalone: true,
   imports: [CommonModule, RouterOutlet, RouterLink, NotificationsComponent, ConfirmDialogComponent, CookieBannerComponent, IconComponent, NotificationBellComponent, AccountMenuComponent, CartFlyTargetDirective],
   template: `
-    <div class="app-shell" [class.is-auth]="isAuthSurface()">
-      <div class="top-banner">
-        <app-icon name="gift" [size]="16" />
-        <span>Regalo sorpresa en tu primer pedido</span>
-      </div>
-
+    <div class="app-shell" [class.purchase-surface]="usesStorefrontShell()" [class.lg-scope]="usesStorefrontShell()"
+      [attr.data-theme]="theme()" [style]="glassStyles" [class.is-home]="isHome()" [class.is-auth]="isAuthSurface()">
       <header class="navbar">
+        @if (usesStorefrontShell()) { <span class="lg-panel lg-float lg-navbar-plate" aria-hidden="true"></span> }
         <div class="container nav-grid">
           <div class="nav-left">
-            <button id="menu-trigger" class="icon-btn" type="button" (click)="toggleMenu()" [attr.aria-expanded]="menuOpen()" aria-controls="site-menu" [attr.aria-label]="menuOpen() ? 'Cerrar menú' : 'Abrir menú'" [attr.title]="menuOpen() ? 'Cerrar menú' : 'Abrir menú'">
-              <app-icon name="menu" />
+            <button id="menu-trigger" class="icon-btn lg-nav-action" type="button" (click)="toggleMenu()" [attr.aria-expanded]="menuOpen()" aria-controls="site-menu" [attr.aria-label]="menuOpen() ? 'Cerrar menú' : 'Abrir menú'" [attr.title]="usesStorefrontShell() ? null : (menuOpen() ? 'Cerrar menú' : 'Abrir menú')" [attr.data-lg-tooltip]="menuOpen() ? 'Cerrar menú' : 'Abrir menú'">
+              <app-icon name="menu" [crystal]="usesStorefrontShell() ? 'menu' : null" />
             </button>
 
             <a class="nav-brand" routerLink="/" [attr.aria-label]="brand.name">
@@ -56,80 +54,81 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
           </div>
 
           <div class="nav-right">
-            @defer (on immediate) { <app-notification-bell data-clarity-mask="True" /> }
-            <button class="icon-btn mobile-only" type="button" (click)="openSearch()" aria-label="Buscar" title="Buscar">
-              <app-icon name="search" />
+            @defer (on immediate) { <app-notification-bell [liquidGlass]="usesStorefrontShell()" data-clarity-mask="True" /> }
+            <button class="icon-btn mobile-only lg-nav-action" type="button" (click)="openSearch()" aria-label="Buscar" [attr.title]="usesStorefrontShell() ? null : 'Buscar'" data-lg-tooltip="Buscar">
+              <app-icon name="search" [crystal]="usesStorefrontShell() ? 'search' : null" />
             </button>
 
-            <app-account-menu data-clarity-mask="True" (opened)="onAccountMenuOpened()" />
+            <app-account-menu [liquidGlass]="usesStorefrontShell()" data-clarity-mask="True" (opened)="onAccountMenuOpened()" />
 
-            <button class="icon-btn cart-box" type="button" appCartFlyTarget data-cart-target (click)="openCart()" aria-label="Carrito" title="Carrito">
-              <app-icon name="cart" />
-              <span class="badge" *ngIf="cart.totalItems()">{{ cart.totalItems() }}</span>
+            <button class="icon-btn cart-box lg-nav-action" type="button" appCartFlyTarget data-cart-target (click)="openCart()" aria-label="Carrito" [attr.title]="usesStorefrontShell() ? null : 'Carrito'" data-lg-tooltip="Carrito">
+              <app-icon name="cart" [crystal]="usesStorefrontShell() ? 'basket' : null" />
+              <span class="badge lg-counter" *ngIf="cart.totalItems()">{{ cart.totalItems() }}</span>
             </button>
 
             <div class="desktop-only">
-              <button class="icon-btn" type="button" (click)="openSearch()" aria-label="Buscar" title="Buscar">
-                <app-icon name="search" />
+              <button class="icon-btn lg-nav-action" type="button" (click)="openSearch()" aria-label="Buscar" [attr.title]="usesStorefrontShell() ? null : 'Buscar'" data-lg-tooltip="Buscar">
+                <app-icon name="search" [crystal]="usesStorefrontShell() ? 'search' : null" />
               </button>
 
-              <button class="icon-btn" type="button" (click)="openContact()" aria-label="Contacto" title="Contacto">
-                <app-icon name="phone" />
+              <button class="icon-btn lg-nav-action" type="button" (click)="openContact()" aria-label="Contacto" [attr.title]="usesStorefrontShell() ? null : 'Contacto'" data-lg-tooltip="Contacto">
+                <app-icon name="phone" [crystal]="usesStorefrontShell() ? 'phone' : null" />
               </button>
             </div>
 
-            <button class="icon-btn theme-btn" type="button" (click)="toggleTheme()" [attr.aria-label]="theme() === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'" [attr.title]="theme() === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'">
-              <app-icon [name]="theme() === 'dark' ? 'sun' : 'moon'" />
+            <button class="icon-btn theme-btn lg-nav-action" type="button" (click)="toggleTheme()" [attr.aria-label]="theme() === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'" [attr.title]="usesStorefrontShell() ? null : (theme() === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro')" [attr.data-lg-tooltip]="theme() === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'">
+              <app-icon [name]="theme() === 'dark' ? 'sun' : 'moon'" [crystal]="usesStorefrontShell() ? (theme() === 'dark' ? 'sun' : 'moon') : null" />
             </button>
           </div>
         </div>
       </header>
 
-      <aside id="site-menu" class="side-menu" data-clarity-mask="True" [class.open]="menuOpen()" role="dialog" aria-modal="true" aria-label="Menú principal" [attr.inert]="menuOpen() ? null : ''" [attr.aria-hidden]="!menuOpen()" (keydown)="trapMenuFocus($event)">
+      <aside id="site-menu" class="side-menu lg-panel lg-float" data-clarity-mask="True" [class.open]="menuOpen()" role="dialog" aria-modal="true" aria-label="Menú principal" [attr.inert]="menuOpen() ? null : ''" [attr.aria-hidden]="!menuOpen()" (keydown)="trapMenuFocus($event)">
         <div class="menu-header">
-          <app-icon name="user" [size]="18" />
+          <app-icon name="user" [crystal]="usesStorefrontShell() ? 'user' : null" [size]="18" />
           <span>{{ customerAuth.profile()?.email ?? 'Invitado' }}</span>
         </div>
 
-        <a routerLink="/" (click)="closeMenu()">Inicio</a>
-        <a routerLink="/productos" (click)="closeMenu()">Productos</a>
-        <a routerLink="/checkout" (click)="closeMenu()">Checkout</a>
-        <a routerLink="/mis-notificaciones" (click)="closeMenu()" *ngIf="!customerAuth.isAuthenticated()">Actividad reciente</a>
-        <button type="button" class="menu-action" (click)="openContact()">Contacto</button>
+        <a class="lg-plain" routerLink="/" (click)="closeMenu()">Inicio</a>
+        <a class="lg-plain" routerLink="/productos" (click)="closeMenu()">Productos</a>
+        <a class="lg-plain" routerLink="/checkout" (click)="closeMenu()">Checkout</a>
+        <a class="lg-plain" routerLink="/mis-notificaciones" (click)="closeMenu()" *ngIf="!customerAuth.isAuthenticated()">Actividad reciente</a>
+        <button type="button" class="lg-plain menu-action" (click)="openContact()">Contacto</button>
 
         <button
           type="button"
-          class="menu-action menu-theme-action"
+          class="lg-plain menu-action menu-theme-action"
           (click)="toggleTheme()"
           [attr.aria-label]="theme() === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'">
-          <app-icon [name]="theme() === 'dark' ? 'sun' : 'moon'" [size]="18" />
+          <app-icon [name]="theme() === 'dark' ? 'sun' : 'moon'" [crystal]="usesStorefrontShell() ? (theme() === 'dark' ? 'sun' : 'moon') : null" [size]="18" />
           <span>{{ theme() === 'dark' ? 'Modo claro' : 'Modo oscuro' }}</span>
         </button>
 
         <div class="menu-divider" *ngIf="isAdmin()"></div>
-        <a routerLink="/admin/dashboard" (click)="closeMenu()" *ngIf="isAdmin()">Admin dashboard</a>
-        <a routerLink="/admin/pedidos" (click)="closeMenu()" *ngIf="isAdmin()">Admin pedidos</a>
-        <a routerLink="/admin/cocina" (click)="closeMenu()" *ngIf="isAdmin()">Panel cocina</a>
-        <a routerLink="/admin/contactos" (click)="closeMenu()" *ngIf="isAdmin()">Admin contactos</a>
-        <a routerLink="/admin/clientes" (click)="closeMenu()" *ngIf="isAdmin()">Admin clientes</a>
-        <a routerLink="/admin/productos" (click)="closeMenu()" *ngIf="isAdmin()">Admin productos</a>
-        <a routerLink="/admin/portada" (click)="closeMenu()" *ngIf="isAdmin()">Admin portada</a>
-        <a routerLink="/admin/pagos" (click)="closeMenu()" *ngIf="isAdmin()">Admin pagos</a>
+        <a class="lg-plain" routerLink="/admin/dashboard" (click)="closeMenu()" *ngIf="isAdmin()">Admin dashboard</a>
+        <a class="lg-plain" routerLink="/admin/pedidos" (click)="closeMenu()" *ngIf="isAdmin()">Admin pedidos</a>
+        <a class="lg-plain" routerLink="/admin/cocina" (click)="closeMenu()" *ngIf="isAdmin()">Panel cocina</a>
+        <a class="lg-plain" routerLink="/admin/contactos" (click)="closeMenu()" *ngIf="isAdmin()">Admin contactos</a>
+        <a class="lg-plain" routerLink="/admin/clientes" (click)="closeMenu()" *ngIf="isAdmin()">Admin clientes</a>
+        <a class="lg-plain" routerLink="/admin/productos" (click)="closeMenu()" *ngIf="isAdmin()">Admin productos</a>
+        <a class="lg-plain" routerLink="/admin/portada" (click)="closeMenu()" *ngIf="isAdmin()">Admin portada</a>
+        <a class="lg-plain" routerLink="/admin/pagos" (click)="closeMenu()" *ngIf="isAdmin()">Admin pagos</a>
       </aside>
 
       <div class="overlay" *ngIf="menuOpen()" (click)="closeMenu()"></div>
 
       <section class="search-modal" data-clarity-mask="True" *ngIf="searchOpen()" role="dialog" aria-modal="true" aria-labelledby="app-search-title" (keydown)="trapSearchFocus($event)">
-        <div class="search-card card">
+        <div class="search-card card purchase-panel lg-panel lg-float">
           <div class="search-head">
             <h2 id="app-search-title">Buscar productos</h2>
-            <button class="icon-btn" type="button" (click)="toggleSearch()" aria-label="Cerrar búsqueda">
-              <app-icon name="close" [size]="20" />
+            <button class="icon-btn lg-button lg-icon-button lg-circular" type="button" (click)="toggleSearch()" aria-label="Cerrar búsqueda">
+              <app-icon name="close" [crystal]="usesStorefrontShell() ? 'close' : null" [size]="20" />
             </button>
           </div>
-          <input id="app-search-input" [value]="searchQuery()" (input)="updateSearchQuery($event)" (keydown.enter)="openCatalogFromSearch()" placeholder="Ej. croquetas, combo..." aria-label="Buscar productos" />
-          <button class="search-submit" type="button" (click)="openCatalogFromSearch()">Buscar productos</button>
-          <button class="result" type="button" *ngFor="let item of searchResults(); trackBy: trackProduct" (click)="openCatalogFromSearch(item)">
+          <input id="app-search-input" class="lg-field" [value]="searchQuery()" (input)="updateSearchQuery($event)" (keydown.enter)="openCatalogFromSearch()" placeholder="Ej. croquetas, combo..." aria-label="Buscar productos" />
+          <button class="search-submit lg-button" type="button" (click)="openCatalogFromSearch()">Buscar productos</button>
+          <button class="result lg-plain" type="button" *ngFor="let item of searchResults(); trackBy: trackProduct" (click)="openCatalogFromSearch(item)">
+            @if (usesStorefrontShell()) { <app-icon name="search" crystal="search" [size]="18" /> }
             <strong>{{ item.name }}</strong>
             <span>{{ categoryLabel(item.category) }}</span>
           </button>
@@ -146,7 +145,7 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
         </div>
       </main>
 
-      <footer class="site-footer" [class.has-newsletter]="isHome()">
+      <footer class="site-footer lg-panel" [class.has-newsletter]="isHome()">
         <div class="container footer-grid" *ngIf="isHome()">
           <div>
             <p class="eyebrow">Newsletter</p>
@@ -154,12 +153,12 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
             <p class="footer-copy">Suscríbete para recibir promociones de {{ brand.name }}. Guardaremos tu consentimiento y evitaremos duplicados por email.</p>
           </div>
 
-          <form class="newsletter-form" data-clarity-mask="True" (submit)="submitNewsletter($event)">
+          <form class="newsletter-form lg-commercial-surface" data-clarity-mask="True" (submit)="submitNewsletter($event)">
             <div class="newsletter-email-row">
               <label>
                 Email
                 <input
-                  name="newsletterEmail"
+                  name="newsletterEmail" class="lg-field"
                   type="email"
                   autocomplete="email"
                   required
@@ -167,9 +166,9 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
                   (input)="updateNewsletterEmail($event)"
                   placeholder="tu@email.com" />
               </label>
-              <button class="btn btn-primary" type="submit" [disabled]="newsletterLoading()">
+              <button class="btn btn-primary lg-button lg-primary" type="submit" [disabled]="newsletterLoading()">
                 {{ newsletterLoading() ? 'Guardando...' : 'Suscribirme' }}
-                <app-icon *ngIf="!newsletterLoading()" name="arrow" [size]="16" />
+                <app-icon *ngIf="!newsletterLoading()" name="arrow" [crystal]="usesStorefrontShell() ? 'mail' : null" [size]="16" />
               </button>
             </div>
             <label class="newsletter-consent">
@@ -202,20 +201,19 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
             <a *ngFor="let link of legalLinks" [routerLink]="['/legal', link.slug]">{{ link.title }}</a>
             <button type="button" (click)="openCookiePreferences()">Configurar cookies</button>
           </nav>
-          <a class="whatsapp-link" [href]="whatsappUrl" target="_blank" rel="noopener noreferrer">
-            <app-icon name="whatsapp" [size]="18" />
+          <a class="whatsapp-link lg-button lg-whatsapp" [href]="whatsappUrl" target="_blank" rel="noopener noreferrer">
+            <app-icon name="whatsapp" [crystal]="usesStorefrontShell() ? 'whatsapp' : null" [size]="18" />
             <span>Contactar por WhatsApp</span>
           </a>
         </div>
       </footer>
 
-      <app-cookie-banner />
-      <app-notifications data-clarity-mask="True" />
-      @defer (on immediate) { <app-confirm-dialog data-clarity-mask="True" /> }
+      <app-cookie-banner [liquidGlass]="usesStorefrontShell()" />
+      <app-notifications [liquidGlass]="usesStorefrontShell()" class="lg-toast" data-clarity-mask="True" />
+      @defer (on immediate) { <app-confirm-dialog [liquidGlass]="usesStorefrontShell()" data-clarity-mask="True" /> }
     </div>
   `,
   styles: [
-    `.top-banner{display:flex;align-items:center;justify-content:center;gap:6px;background:var(--accent-red);text-align:center;padding:5px 12px;font-size:.78rem;line-height:1.2;color:var(--on-accent);font-weight:750}`,
     `.app-shell{width:100%;min-height:100vh;display:flex;flex-direction:column}`,
     `.navbar{display:flex;align-items:center;justify-content:space-between;padding:2px 0;width:100%;max-width:100%;min-width:0;overflow:visible;--nav-action-size:34px;backdrop-filter:blur(10px);background:color-mix(in srgb, var(--surface-0) 88%, var(--bg-main) 12%);position:sticky;top:0;z-index:50;border-bottom:1px solid color-mix(in srgb, var(--border-soft) 80%, transparent)}`,
     `.nav-grid{display:flex;align-items:center;justify-content:space-between;gap:clamp(4px,1.4vw,10px);min-width:0;max-width:100%}`,
@@ -256,7 +254,7 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
     `.container.is-flush{max-width:none;padding:0}`,
     `.main-layout{width:100%;min-height:0}`,
     `@media (min-width:1024px){.page-content.is-auth{display:flex;flex-direction:column;min-height:0;overflow:hidden}.page-content.is-auth .main-layout{flex:1;min-height:0;display:flex}.page-content.is-auth .route-fade{flex:1;min-height:0;display:flex;width:100%}}`,
-    `@media (max-width:599px){.app-shell.is-auth{min-height:auto;--auth-banner:calc(8px + max(16px,.66rem * 1.2));--auth-nav:calc(max(2px,env(safe-area-inset-top,0px)) + clamp(50px,14vw,54px) + 3px);--auth-chrome:calc(var(--auth-banner) + var(--auth-nav))}.page-content.is-auth{display:flex;flex-direction:column;flex:0 0 auto;min-height:calc(100svh - var(--auth-chrome))}.page-content.is-auth .main-layout{flex:1 1 auto;min-height:auto;display:flex;flex-direction:column;width:100%}.page-content.is-auth .route-fade{flex:1 1 auto;display:flex;flex-direction:column;width:100%}}`,
+    `@media (max-width:599px){.app-shell.is-auth{min-height:auto}.page-content.is-auth{display:flex;flex-direction:column;flex:0 0 auto;min-height:calc(100svh - var(--store-header-height))}.page-content.is-auth .main-layout{flex:1 1 auto;min-height:auto;display:flex;flex-direction:column;width:100%}.page-content.is-auth .route-fade{flex:1 1 auto;display:flex;flex-direction:column;width:100%}}`,
     `.site-footer{border-top:1px solid var(--border-soft);background:color-mix(in srgb,var(--surface-0) 88%,var(--bg-main) 12%);padding:clamp(1.1rem,2.6vw,1.75rem) 0}`,
     `.footer-grid{display:grid;grid-template-columns:minmax(220px,.8fr) minmax(0,1.2fr);gap:clamp(.8rem,2vw,1.4rem);align-items:center}`,
     `.site-footer .eyebrow{margin:0 0 .2rem;color:var(--accent-red-text);font-size:.72rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase}`,
@@ -280,7 +278,7 @@ import { BRAND_CONFIG, getBrandLogo } from './core/config/brand.config';
     `.ok{color:var(--ok-text);margin:.1rem 0 0}`,
     `.err{color:var(--error-text);margin:.1rem 0 0}`,
     `.site-footer:not(.has-newsletter){padding:.7rem 0}.site-footer:not(.has-newsletter) .footer-bottom{margin-top:0}`,
-    `@media (max-width:760px){.footer-grid{grid-template-columns:1fr}.top-banner{font-size:.66rem;padding:4px 8px}.navbar{padding:2px 0;padding-top:max(2px,env(safe-area-inset-top));--nav-action-size:44px}.navbar .container{padding-inline:clamp(4px,1.5vw,var(--content-gutter))}.brand-logo-header{height:clamp(50px,14vw,54px)}.brand-wordmark{max-width:72px;font-size:.8rem}.icon-btn,.cart-box,.theme-btn{width:44px;height:44px;flex:0 0 44px}.nav-grid{gap:0}.nav-left{gap:clamp(4px,1.2vw,8px);flex-wrap:nowrap}.nav-right{gap:0;flex-wrap:nowrap}.page-content{padding:.65rem 0;font-size:.94rem}.search-modal{padding:10px;padding-top:max(10px,env(safe-area-inset-top));place-items:start stretch}.search-card{width:100%}.side-menu{padding-top:max(16px,env(safe-area-inset-top));width:min(300px,calc(100vw - 16px))}.newsletter-email-row{grid-template-columns:1fr}.newsletter-email-row .btn{width:100%}.site-footer{padding:.85rem 0}.site-footer h2{font-size:1.18rem}.footer-copy{font-size:.8rem}.footer-bottom{align-items:flex-start;flex-direction:column;gap:.55rem;margin-top:.6rem}.footer-identity{align-self:center;width:100%;justify-items:center;text-align:center}.brand-logo-footer{height:88px}.legal-footer{gap:.25rem .55rem;padding:0}.legal-footer a,.legal-footer button{font-size:.69rem}.whatsapp-link{width:auto;min-height:36px;padding:.36rem .65rem;font-size:.74rem}}`,
+    `@media (max-width:760px){.footer-grid{grid-template-columns:1fr}.navbar{padding:2px 0;padding-top:max(2px,env(safe-area-inset-top));--nav-action-size:44px}.navbar .container{padding-inline:clamp(4px,1.5vw,var(--content-gutter))}.brand-logo-header{height:clamp(50px,14vw,54px)}.brand-wordmark{max-width:72px;font-size:.8rem}.icon-btn,.cart-box,.theme-btn{width:44px;height:44px;flex:0 0 44px}.nav-grid{gap:0}.nav-left{gap:clamp(4px,1.2vw,8px);flex-wrap:nowrap}.nav-right{gap:0;flex-wrap:nowrap}.page-content{padding:.65rem 0;font-size:.94rem}.search-modal{padding:10px;padding-top:max(10px,env(safe-area-inset-top));place-items:start stretch}.search-card{width:100%}.side-menu{padding-top:max(16px,env(safe-area-inset-top));width:min(300px,calc(100vw - 16px))}.newsletter-email-row{grid-template-columns:1fr}.newsletter-email-row .btn{width:100%}.site-footer{padding:.85rem 0}.site-footer h2{font-size:1.18rem}.footer-copy{font-size:.8rem}.footer-bottom{align-items:flex-start;flex-direction:column;gap:.55rem;margin-top:.6rem}.footer-identity{align-self:center;width:100%;justify-items:center;text-align:center}.brand-logo-footer{height:88px}.legal-footer{gap:.25rem .55rem;padding:0}.legal-footer a,.legal-footer button{font-size:.69rem}.whatsapp-link{width:auto;min-height:36px;padding:.36rem .65rem;font-size:.74rem}}`,
     `@media (hover:none){.icon-btn:hover{transform:none;background:transparent}}`,
     `@media (prefers-reduced-motion:reduce){.icon-btn,.result{transition:none}}`,
     `@media (min-width:768px){.desktop-only{display:flex;gap:6px}.mobile-only{display:none}.brand-wordmark{font-size:1.3rem}.nav-right>.cart-box{order:1}.nav-right>.desktop-only{order:2}.nav-right>app-account-menu{order:3}.nav-right>.theme-btn{order:4}}`
@@ -299,6 +297,7 @@ export class AppComponent {
   private menuReturnFocusElement: HTMLElement | null = null;
 
   readonly theme = this.themeService.mode;
+  readonly glassStyles = liquidGlassStyles(liquidGlassDefaults);
   readonly brand = BRAND_CONFIG;
   readonly brandLogo = computed(() => getBrandLogo(this.theme()));
   readonly brandLogoAvailable = signal(BRAND_CONFIG.logos.available);
@@ -535,6 +534,11 @@ export class AppComponent {
 
   isHome(): boolean {
     return this.router.url.split('?')[0] === '/';
+  }
+
+  usesStorefrontShell(): boolean {
+    const path = this.router.url.split(/[?#]/, 1)[0];
+    return path !== '/admin' && !path.startsWith('/admin/');
   }
 
   isAuthSurface(): boolean {

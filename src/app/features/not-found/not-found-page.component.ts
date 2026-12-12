@@ -5,12 +5,14 @@ import { RouterLink } from '@angular/router';
   standalone: true,
   imports: [RouterLink],
   template: `
-    <section class="not-found card" aria-labelledby="not-found-title">
-      <p class="eyebrow">Error 404</p>
-      <h1 id="not-found-title">Página no encontrada</h1>
-      <p>La dirección no existe o ya no está disponible.</p>
-      <a class="btn btn-primary" routerLink="/productos">Volver al catálogo</a>
-    </section>
+    <div class="purchase-surface lg-content">
+      <section class="not-found purchase-panel lg-panel" aria-labelledby="not-found-title">
+        <p class="eyebrow">Error 404</p>
+        <h1 class="purchase-title" id="not-found-title">Página no encontrada</h1>
+        <p>La dirección no existe o ya no está disponible.</p>
+        <a class="btn btn-primary lg-button lg-primary" routerLink="/productos">Volver al catálogo</a>
+      </section>
+    </div>
   `,
   styles: [`
     .not-found{max-width:680px;margin:clamp(2rem,8vw,5rem) auto;padding:clamp(1.25rem,4vw,2.5rem);text-align:center}

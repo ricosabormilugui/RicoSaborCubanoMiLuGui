@@ -66,25 +66,25 @@ export type CartLineMode = 'cart' | 'summary';
             <div class="qty" [attr.aria-label]="'Cantidad de ' + item().name">
               <button
                 type="button"
-                class="qty-btn"
+                class="qty-btn lg-plain"
                 [disabled]="!cart.canDecrement(item())"
                 [attr.aria-label]="'Reducir cantidad de ' + item().name"
-                (click)="decrement()">−</button>
+                (click)="decrement()"><app-icon name="close" crystal="minus" [size]="17" /></button>
               <span class="qty-value" aria-live="polite">{{ item().quantity }}</span>
               <button
                 type="button"
-                class="qty-btn"
+                class="qty-btn lg-plain"
                 [disabled]="!cart.canIncrement(item())"
                 [attr.aria-label]="'Aumentar cantidad de ' + item().name"
-                (click)="increment()">+</button>
+                (click)="increment()"><app-icon name="close" crystal="plus" [size]="17" /></button>
             </div>
             <button
               type="button"
-              class="remove"
+              class="remove lg-plain"
               (click)="remove()"
               aria-label="Eliminar producto"
               title="Eliminar producto">
-              <app-icon name="trash" [size]="17" />
+              <app-icon name="trash" crystal="trash" [size]="17" />
             </button>
           </div>
         }
@@ -122,7 +122,7 @@ export type CartLineMode = 'cart' | 'summary';
       background: transparent;
       box-shadow: none;
     }
-    .line:last-child { border-bottom: 0; padding-bottom: 0; }
+    :host(:last-child) .line { border-bottom: 0; padding-bottom: 0; }
     .thumb {
       width: 62px;
       height: 62px;
@@ -138,7 +138,7 @@ export type CartLineMode = 'cart' | 'summary';
       gap: 1rem;
       align-items: baseline;
     }
-    .name { color: var(--text-main); font-size: 1rem; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+    .name { min-width: 0; color: var(--text-main); font-size: 1rem; font-weight: 650; line-height: 1.3; overflow-wrap: break-word; }
     .price { color: var(--text-main); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: .98rem; font-weight: 700; }
     .meta, .qty-readout { margin: 0; color: var(--text-soft); font-size: .8rem; line-height: 1.4; overflow-wrap: anywhere; }
     .custom { margin: .2rem 0 .08rem; display: grid; gap: .28rem; }
@@ -168,22 +168,22 @@ export type CartLineMode = 'cart' | 'summary';
     .actions {
       display: inline-flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: .12rem;
       margin-top: .28rem;
     }
     .qty {
       display: inline-flex;
       align-items: center;
-      height: 32px;
-      border: 1px solid color-mix(in srgb, var(--border-soft) 68%, transparent);
-      border-radius: 8px;
-      background: transparent;
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      background: var(--surface-0);
     }
     .qty-btn {
       width: 44px;
       height: 44px;
-      margin-block: -6px;
       border: 0;
+      border-radius: 9px;
       background: transparent;
       color: var(--text-main);
       font-size: 1rem;
@@ -255,7 +255,7 @@ export type CartLineMode = 'cart' | 'summary';
     @media (max-width: 420px) {
       .line { gap: .65rem; padding: .95rem 0; }
       .thumb { width: 64px; height: 64px; }
-      .title-row { gap: .55rem; }
+      .title-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: .2rem; }
       .price { font-size: .92rem; }
     }
     @media (prefers-reduced-motion: reduce) {

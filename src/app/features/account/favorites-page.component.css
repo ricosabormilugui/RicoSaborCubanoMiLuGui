@@ -62,10 +62,11 @@
 }
 
 .empty-state {
+  --purchase-inset: clamp(1.6rem, 6vw, 3rem) 1rem;
   display: grid;
   justify-items: center;
   gap: .55rem;
-  padding: clamp(1.6rem, 6vw, 3rem) 1rem;
+  padding: var(--purchase-inset);
   border: 1px dashed var(--border-soft);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-0) 82%, var(--bg-elevated) 18%);

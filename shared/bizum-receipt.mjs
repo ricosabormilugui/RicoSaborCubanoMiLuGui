@@ -4,7 +4,8 @@ export function isPendingBizum(order) {
   return (order.payment?.method ?? order.paymentMethod) === "bizum"
     && (order.payment?.status ?? order.paymentStatus) === "pending"
     && order.status !== "cancelado"
-    && order.status !== "anulado";
+    && order.status !== "anulado"
+    && order.status !== "entregado";
 }
 
 export function buildBizumReceiptLinks({ salesEmail, whatsappPhone }, orderId) {

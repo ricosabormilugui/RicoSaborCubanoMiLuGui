@@ -1,20 +1,27 @@
-import { Component, ElementRef, afterEveryRender, inject } from '@angular/core';
+import { Component, ElementRef, afterEveryRender, inject, input } from '@angular/core';
 import { NgxSonnerToaster } from 'ngx-sonner';
 import { ThemeService } from '../../core/services/theme.service';
+import { IconComponent } from './icon.component';
 
 @Component({
   selector: 'app-notifications',
   standalone: true,
-  imports: [NgxSonnerToaster],
+  imports: [NgxSonnerToaster, IconComponent],
   template: `
     @defer (on immediate) {
       <ngx-sonner-toaster class="mixsabor-toaster" position="top-right"
-        [theme]="theme.mode()" [visibleToasts]="3" [closeButton]="true" />
+        [theme]="theme.mode()" [visibleToasts]="3" [closeButton]="true">
+        @if (liquidGlass()) { <app-icon success-icon name="close" crystal="check" [size]="20" /> }
+        @if (liquidGlass()) { <app-icon error-icon name="close" crystal="cancel" [size]="20" /> }
+        @if (liquidGlass()) { <app-icon warning-icon name="close" crystal="warning" [size]="20" /> }
+        @if (liquidGlass()) { <app-icon info-icon name="close" crystal="info" [size]="20" /> }
+      </ngx-sonner-toaster>
     }
   `,
   styles: [':host { display: contents; }']
 })
 export class NotificationsComponent {
+  readonly liquidGlass = input(false);
   readonly theme = inject(ThemeService);
 
   constructor() {

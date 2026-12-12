@@ -64,9 +64,9 @@ import { AuthPasswordToggleComponent } from './auth-password-toggle.component';
           <a class="auth-forgot" routerLink="/recuperar-contrasena" [queryParams]="returnLinkParams">Recuperar contraseña</a>
         </div>
 
-        <p class="auth-banner" *ngIf="formError()" role="alert">{{ formError() }}</p>
+        <p class="auth-banner lg-notice lg-danger" *ngIf="formError()" role="alert">{{ formError() }}</p>
 
-        <button class="btn btn-primary auth-submit" type="submit" [class.is-loading]="loading()" [disabled]="loading()">
+        <button class="btn btn-primary auth-submit lg-button lg-primary" type="submit" [class.is-loading]="loading()" [disabled]="loading()">
           <span class="auth-submit-label">
             <span class="auth-submit-idle">Iniciar sesión</span>
             <span class="auth-submit-busy">
@@ -76,7 +76,7 @@ import { AuthPasswordToggleComponent } from './auth-password-toggle.component';
           </span>
         </button>
 
-        <p class="auth-ok" *ngIf="auth.isAuthenticated()">Sesión activa como {{ auth.profile()?.email }}</p>
+        <p class="auth-ok lg-notice lg-positive" *ngIf="auth.isAuthenticated()">Sesión activa como {{ auth.profile()?.email }}</p>
         <p class="auth-switch">¿Todavía no tienes cuenta? <a routerLink="/registro" [queryParams]="returnLinkParams">Crear cuenta</a></p>
       </form>
     </app-auth-layout>

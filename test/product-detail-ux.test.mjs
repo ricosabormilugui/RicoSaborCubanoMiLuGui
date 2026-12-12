@@ -34,7 +34,7 @@ test('el detalle rediseñado usa configurador semántico, related cards y sticky
   assert.match(template, /app-add-to-cart-button/);
   assert.match(template, /<fieldset/);
   assert.match(template, /role]="group.selectionType === 'multiple' \? 'checkbox' : 'radio'/);
-  assert.match(template, /class="sticky-buy"/);
+  assert.match(template, /class="sticky-buy(?:\s[^"]*)?"/);
   assert.match(template, /class="qty"/);
   assert.match(template, /\[540, 720, 900, 1200\]/);
   assert.doesNotMatch(template, /mini-product/);

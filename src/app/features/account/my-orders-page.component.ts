@@ -6,33 +6,42 @@ import { CustomerAuthService } from '../../core/services/customer-auth.service';
 import { CustomerOrdersService, CustomerOrder } from '../../core/services/customer-orders.service';
 import { ActiveIdentityService } from '../../core/services/active-identity.service';
 import { BizumReceiptComponent } from '../../shared/ui/bizum-receipt.component';
+import { IconComponent } from '../../shared/ui/icon.component';
 import { isPendingBizum } from '../../../../shared/bizum-receipt.mjs';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, RouterLink, BizumReceiptComponent],
+  imports: [CommonModule, RouterLink, BizumReceiptComponent, IconComponent],
   template: `
-    <section class="card">
-      <h1>Mis pedidos</h1>
+    <section class="orders-page lg-content">
+      <header class="orders-head">
+        <h1 class="purchase-title">Mis pedidos</h1>
+        <button *ngIf="auth.isAuthenticated()" type="button" class="btn btn-secondary lg-button" (click)="loadOrders()"><app-icon name="close" crystal="refresh" [size]="17" /> Actualizar</button>
+      </header>
       <p *ngIf="!auth.isAuthenticated()">
         Debes iniciar sesión para ver tu historial. <a routerLink="/login">Iniciar sesión</a>
       </p>
 
-      <div *ngIf="auth.isAuthenticated()">
-        <button class="btn" (click)="loadOrders()">Actualizar</button>
-        <p class="err" *ngIf="error()">{{ error() }}</p>
+      <div class="order-list" *ngIf="auth.isAuthenticated()">
+        <p class="app-alert app-alert-error lg-notice lg-danger" *ngIf="error()">{{ error() }}</p>
 
-        <article class="order" *ngFor="let order of orders()">
-          <h3>{{ order.orderId }} · {{ order.status }}</h3>
-          <p><strong>Fecha:</strong> {{ order.createdAt | date:'short' }} · <strong>Total:</strong> {{ (order.total ?? 0) | currency:'EUR' }}</p>
+        <article class="order purchase-panel lg-panel" *ngFor="let order of orders()">
+          <header class="orders-head">
+            <h2>{{ order.orderId }}</h2>
+            <span class="purchase-status lg-badge" [attr.data-status]="order.status">{{ order.status }}</span>
+          </header>
+          <dl class="purchase-metrics lg-metrics">
+            <div><dt>Fecha</dt><dd>{{ order.createdAt | date:'short' }}</dd></div>
+            <div><dt>Total</dt><dd>{{ (order.total ?? 0) | currency:'EUR' }}</dd></div>
+            <div><dt>Entrega</dt><dd>{{ order.deliveryDate ? (order.deliveryDate | date:'dd/MM') : 'N/A' }} · {{ order.deliverySlot || 'N/A' }} · {{ order.deliveryType || 'delivery' }}</dd></div>
+          </dl>
           @if (order.couponSnapshot; as snapshot) {
             <p><strong>Cupón {{ snapshot.code }}:</strong> −{{ snapshot.discountCents / 100 | currency:'EUR' }} · Base elegible {{ snapshot.eligibleCents / 100 | currency:'EUR' }}</p>
           } @else if ((order.discountAmount ?? order.promotions?.firstOrderDiscount?.discountAmount ?? 0) > 0) {
             <p><strong>Cupón {{ order.couponCode ?? order.promotions?.firstOrderDiscount?.code }}:</strong> −{{ (order.discountAmount ?? order.promotions?.firstOrderDiscount?.discountAmount ?? 0) | currency:'EUR' }}</p>
           }
           @if (order.lastRecovery && order.status !== "cancelado" && order.status !== "anulado") { <p><strong>Pedido recuperado.</strong></p> }
-          <p><strong>Entrega:</strong> {{ order.deliveryDate ? (order.deliveryDate | date:'dd/MM') : 'N/A' }} · {{ order.deliverySlot || 'N/A' }} · {{ order.deliveryType || 'delivery' }}</p>
-          <ul>
+          <ul class="order-items" aria-label="Productos del pedido">
             <li *ngFor="let item of order.items">{{ item.quantity }} x {{ item.name }}
               @for (option of item.customization ?? []; track $index) {
                 @if (option.groupKey === 'extraFilling') {
@@ -47,11 +56,33 @@ import { isPendingBizum } from '../../../../shared/bizum-receipt.mjs';
           }
         </article>
 
-        <p *ngIf="!orders().length && !error()">Aún no tienes pedidos asociados a tu cuenta.</p>
+        <div class="purchase-panel orders-empty lg-panel" *ngIf="!orders().length && !error()" role="status">
+          <span class="purchase-emblem"><app-icon name="cart" crystal="basket" [size]="26" /></span>
+          <p>Aún no tienes pedidos asociados a tu cuenta.</p>
+        </div>
       </div>
     </section>
   `,
-  styles: [`.order{border:1px solid var(--border-soft);border-radius:12px;padding:.9rem;margin-top:.8rem;background:var(--surface-1);color:var(--text-main)}.order h3,.order p,.order li,.order strong{color:inherit}.err{color:var(--error-text)}`]
+  styles: [`
+    .orders-page { width: min(100%, 55rem); margin-inline: auto; padding-bottom: 1.6rem; }
+    .orders-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .55rem 1rem;
+    }
+    .order-list { display: grid; gap: .85rem; margin-top: 1rem; }
+    .order { display: grid; gap: .75rem; overflow-wrap: anywhere; }
+    .orders-empty { display: grid; justify-items: center; gap: .65rem; text-align: center; }
+    .orders-empty p { margin: 0; color: var(--text-soft); }
+    .order h2 { margin: 0; font-size: 1.16rem; }
+    .order p { margin: 0; color: var(--text-soft); }
+    .order-items { display: grid; gap: .35rem; margin: 0; padding-inline-start: 1.2rem; }
+    .order-items li::marker { color: var(--accent-green); }
+    .order-items li div { margin-block: .2rem; color: var(--text-soft); font-size: .86rem; }
+    app-bizum-receipt { margin: 0; }
+  `]
 })
 export class MyOrdersPageComponent {
   readonly isPendingBizum = isPendingBizum;

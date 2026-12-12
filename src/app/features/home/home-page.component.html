@@ -1,4 +1,4 @@
-<section class="home-page">
+<section class="home-page lg-commercial">
   <section class="brick" aria-labelledby="home-hero-title">
     <div class="brick-copy">
       <div class="brick-copy-inner">
@@ -11,12 +11,12 @@
           <li>Pedidos con {{ advanceNoticeHours }} h de antelación</li>
         </ul>
         <div class="cta-row">
-          <a class="btn btn-primary btn-lg" routerLink="/productos">
+          <a class="btn btn-primary btn-lg lg-button lg-primary" routerLink="/productos">
             Pedir ahora
             <app-icon name="arrow" [size]="16" />
           </a>
-          <a class="btn btn-secondary btn-lg" [href]="whatsappUrl" target="_blank" rel="noopener noreferrer">
-            <app-icon name="whatsapp" [size]="16" />
+          <a class="btn btn-secondary btn-lg lg-button lg-whatsapp" [href]="whatsappUrl" target="_blank" rel="noopener noreferrer">
+            <app-icon name="whatsapp" crystal="whatsapp" [size]="16" />
             WhatsApp
           </a>
         </div>
@@ -41,7 +41,7 @@
         <span class="eyebrow">El market</span>
         <h2 id="collections-title">Elige por categoría</h2>
       </div>
-      <button class="slider-next" type="button" (click)="scrollCollections(collectionsTrack)" aria-label="Ver más categorías">
+      <button class="slider-next lg-commercial-control" type="button" (click)="scrollCollections(collectionsTrack)" aria-label="Ver más categorías">
         <app-icon name="arrow" [size]="18" />
       </button>
     </div>
@@ -65,7 +65,7 @@
           <li>Porciones pensadas para mesa familiar</li>
           <li>También para grupos y encargos</li>
         </ul>
-        <a class="btn btn-primary" routerLink="/productos" [queryParams]="{ q: 'cubano' }">
+        <a class="btn btn-primary lg-button lg-primary" routerLink="/productos" [queryParams]="{ q: 'cubano' }">
           Ver comida cubana
           <app-icon name="arrow" [size]="16" />
         </a>
@@ -86,7 +86,7 @@
           <li>Tartas desde {{ personalizedNoticeHours }} h de antelación</li>
           <li>Te confirmamos disponibilidad antes de preparar</li>
         </ul>
-        <a class="btn btn-primary" routerLink="/productos" [queryParams]="{ category: 'tartas' }">
+        <a class="btn btn-primary lg-button lg-primary" routerLink="/productos" [queryParams]="{ category: 'tartas' }">
           Ver tartas
           <app-icon name="arrow" [size]="16" />
         </a>
@@ -103,7 +103,7 @@
         <span class="eyebrow">Comida española</span>
         <h2 id="spanish-food-title">Platos para reuniones y mesa familiar</h2>
         <p>Propuestas caseras de inspiración española para comidas, encargos especiales y pedidos de grupo, con la misma atención directa.</p>
-        <a class="btn btn-outline" routerLink="/productos" [queryParams]="{ q: 'española' }">
+        <a class="btn btn-outline lg-button lg-outline" routerLink="/productos" [queryParams]="{ q: 'española' }">
           Ver comida española
           <app-icon name="arrow" [size]="16" />
         </a>
@@ -122,19 +122,19 @@
       </div>
     </div>
     <div class="service-grid">
-      <article class="service-card">
-        <app-icon name="truck" [size]="28" />
+      <article class="service-card lg-commercial-surface">
+        <app-icon name="truck" crystal="truck" [size]="28" />
         <h3>Entrega a domicilio</h3>
         <p>Reparto desde Alcorcón según distancia real por carretera, con cobertura estándar de hasta 40 km.</p>
         <a class="btn btn-sm btn-outline" routerLink="/legal/envios">Ver zonas</a>
       </article>
-      <article class="service-card">
-        <app-icon name="store" [size]="28" />
+      <article class="service-card lg-commercial-surface">
+        <app-icon name="store" crystal="store" [size]="28" />
         <h3>Recogida en Alcorcón</h3>
         <p>Sin coste de envío. La fecha y la franja se definen al completar el pedido.</p>
         <a class="btn btn-sm btn-outline" routerLink="/checkout">Ir al checkout</a>
       </article>
-      <article class="service-card">
+      <article class="service-card lg-commercial-surface">
         <app-icon name="utensils" [size]="28" />
         <h3>Tartas y encargos</h3>
         <p>Tartas con {{ personalizedNoticeHours }} h de antelación; con decoración adicional, {{ decoratedCakeNoticeHours }} h.</p>

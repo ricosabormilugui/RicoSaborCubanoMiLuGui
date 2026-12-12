@@ -20,17 +20,17 @@ import { AuthPasswordToggleComponent } from './auth-password-toggle.component';
       title="Nueva contraseña"
       subtitle="Define una contraseña segura para volver a entrar en MIXSABOR.">
       <div class="auth-form-grid" *ngIf="invalidToken()">
-        <div class="auth-status invalid" role="alert">
+        <div class="auth-status invalid lg-notice lg-danger" role="alert">
           <p>El enlace de recuperación no es válido o ha caducado.</p>
           <a routerLink="/recuperar-contrasena" [queryParams]="returnLinkParams">Solicitar un nuevo enlace</a>
         </div>
       </div>
 
       <div class="auth-form-grid" *ngIf="updated()">
-        <div class="auth-status success" role="status">
+        <div class="auth-status success lg-notice lg-positive" role="status">
           <h2>Contraseña actualizada correctamente</h2>
           <p>Ya puedes iniciar sesión con tu nueva contraseña.</p>
-          <a class="btn btn-primary" routerLink="/login" [queryParams]="returnLinkParams">Ir a iniciar sesión</a>
+          <a class="btn btn-primary lg-button lg-primary" routerLink="/login" [queryParams]="returnLinkParams">Ir a iniciar sesión</a>
         </div>
       </div>
 
@@ -76,7 +76,7 @@ import { AuthPasswordToggleComponent } from './auth-password-toggle.component';
           <p class="auth-field-error" id="reset-confirm-error" [class.is-on]="!!confirmError()" role="alert">{{ confirmError() }}</p>
         </div>
 
-        <button class="btn btn-primary auth-submit" type="submit" [class.is-loading]="loading()" [disabled]="loading()">
+        <button class="btn btn-primary auth-submit lg-button lg-primary" type="submit" [class.is-loading]="loading()" [disabled]="loading()">
           <span class="auth-submit-label">
             <span class="auth-submit-idle">Actualizar contraseña</span>
             <span class="auth-submit-busy">
@@ -87,7 +87,7 @@ import { AuthPasswordToggleComponent } from './auth-password-toggle.component';
         </button>
       </form>
 
-      <p class="auth-banner" role="alert" *ngIf="error()">{{ error() }}</p>
+      <p class="auth-banner lg-notice lg-danger" role="alert" *ngIf="error()">{{ error() }}</p>
       <a class="auth-back" routerLink="/login" [queryParams]="returnLinkParams" *ngIf="!updated()">
         <span class="auth-back-arrow" aria-hidden="true">←</span>
         Volver a iniciar sesión

@@ -34,3 +34,4 @@ Backend/test/fixtures/
 # whatsapp-web.js session
 .wwebjs_auth/
 .wwebjs_cache/
+

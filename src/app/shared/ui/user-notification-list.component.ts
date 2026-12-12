@@ -33,7 +33,7 @@ import { NotificationItem } from '../../core/notifications/local-notification.ty
   `,
   styles: [`
     .notification-list{list-style:none;margin:0;padding:0;display:grid;gap:.65rem}
-    li{display:flex;gap:.75rem;padding:1rem;border:1px solid var(--border-soft);border-radius:14px;background:var(--surface-0);color:var(--text-main)}
+    li{display:flex;gap:.75rem;padding:1rem;border:1px solid var(--border-soft);border-radius:var(--purchase-radius,14px);background:var(--purchase-panel,var(--surface-0));color:var(--text-main)}
     li.unread{border-inline-start:3px solid var(--accent-green);background:color-mix(in srgb,var(--accent-green) 6%,var(--surface-1))}
     .item-icon{display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;border-radius:12px;background:var(--surface-2);color:var(--accent-green)}
     .item-body{min-width:0;flex:1;overflow-wrap:anywhere}.item-meta{display:flex;flex-wrap:wrap;gap:.3rem .7rem;justify-content:space-between;color:var(--text-soft);font-size:.72rem}

@@ -92,6 +92,7 @@ export class CheckoutPageComponent {
   readonly paymentSettingsError = signal('');
   readonly publicPayment = signal<PublicPaymentSettings | null>(null);
   readonly completedPaymentMethod = signal<PaymentMethod | null>(null);
+  readonly completedPaymentStatus = signal('pending');
   readonly showCompletedBizumReceipt = signal(false);
   readonly paymentExpiresAt = signal('');
   readonly stockSubmitError = signal('');
@@ -365,7 +366,7 @@ export class CheckoutPageComponent {
   }
 
   selectedPaymentLabel(): string {
-    return getPaymentMethodLabel(this.form.controls.paymentMethod.value);
+    return getPaymentMethodLabel(this.completedPaymentMethod() ?? this.form.controls.paymentMethod.value);
   }
 
   selectedPaymentInstructions(orderId?: string): string {
@@ -820,6 +821,7 @@ export class CheckoutPageComponent {
       if (!this.identity.isCurrent(checkoutSession)) return;
 
       this.completedPaymentMethod.set(payload.paymentMethod);
+      this.completedPaymentStatus.set(result.paymentStatus ?? 'pending');
       this.showCompletedBizumReceipt.set(isPendingBizum({
         paymentMethod: payload.paymentMethod,
         paymentStatus: result.paymentStatus,

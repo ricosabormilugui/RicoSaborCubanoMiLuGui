@@ -4,10 +4,11 @@ import { Component, OnDestroy, OnInit, computed, effect, inject, input } from '@
 import { CouponContext, CouponDraftService } from '../../core/services/coupon.service';
 import { couponCapabilityNotice, CouponCapabilitiesService } from "../../core/services/coupon-capabilities.service";
 import { CheckoutDraftService } from '../../core/services/checkout-draft.service';
+import { IconComponent } from './icon.component';
 
 @Component({
   selector: 'app-coupon-entry',
-  imports: [CurrencyPipe, RouterLink],
+  imports: [CurrencyPipe, RouterLink, IconComponent],
   templateUrl: './coupon-entry.component.html',
   styleUrl: './coupon-entry.component.css'
 })

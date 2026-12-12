@@ -1,13 +1,13 @@
-<section class="favorites-page" [attr.aria-busy]="isInitialLoading()">
+<section class="favorites-page lg-content" [attr.aria-busy]="isInitialLoading()">
   <header class="hero">
     <span class="hero-eyebrow">Tu selección</span>
-    <h1>Mis favoritos</h1>
+    <h1 class="purchase-title">Mis favoritos</h1>
     <p>Los productos que guardas con el corazón, listos para volver a pedirlos.</p>
   </header>
 
-  <div class="app-alert app-alert-warning" role="status" *ngIf="catalog.loadError()">
+  <div class="app-alert app-alert-warning lg-notice lg-warning" role="status" *ngIf="catalog.loadError()">
     <span>{{ catalog.loadError() }} Mostramos los datos disponibles en este dispositivo.</span>
-    <button class="btn btn-secondary" type="button" (click)="retryProducts()">Reintentar</button>
+    <button class="btn btn-secondary lg-button" type="button" (click)="retryProducts()">Reintentar</button>
   </div>
 
   <div class="section-head" *ngIf="!empty()">
@@ -15,11 +15,11 @@
     <p class="results-count">{{ products().length }} {{ products().length === 1 ? 'producto' : 'productos' }}</p>
   </div>
 
-  <div class="empty-state" *ngIf="empty()" role="status">
+  <div class="empty-state purchase-panel lg-panel" *ngIf="empty()" role="status">
     <svg lucideHeart [size]="36" [strokeWidth]="1.6" aria-hidden="true"></svg>
     <strong>Aún no tienes favoritos</strong>
     <span>Guarda los productos que más te gusten para encontrarlos rápidamente aquí.</span>
-    <a class="btn btn-primary" routerLink="/productos">Explorar productos</a>
+    <a class="btn btn-primary lg-button lg-primary" routerLink="/productos">Explorar productos</a>
   </div>
 
   <div class="grid skeleton-grid" *ngIf="isInitialLoading()" aria-label="Cargando favoritos">

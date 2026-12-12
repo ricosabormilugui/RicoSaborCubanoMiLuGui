@@ -82,7 +82,7 @@ import { AuthPasswordToggleComponent } from './auth-password-toggle.component';
           <p class="auth-field-error" id="register-password-error" [class.is-on]="!!error()" [attr.role]="error() ? 'alert' : null">{{ error() }}</p>
         </div>
 
-        <button class="btn btn-primary auth-submit" type="submit" [class.is-loading]="loading()" [disabled]="loading()">
+        <button class="btn btn-primary auth-submit lg-button lg-primary" type="submit" [class.is-loading]="loading()" [disabled]="loading()">
           <span class="auth-submit-label">
             <span class="auth-submit-idle">Crear mi cuenta</span>
             <span class="auth-submit-busy">

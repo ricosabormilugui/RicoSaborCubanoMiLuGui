@@ -328,9 +328,9 @@ test('B-C: checkout no muestra +/− y sí muestra cantidad', () => {
 
 test('D: Editar pedido vuelve a /carrito', () => {
   const checkout = checkoutView();
-  assert.match(checkout, /routerLink="\/carrito"/);
-  assert.match(checkout, /← Editar pedido/);
-  assert.match(checkout, />Editar pedido</);
+  assert.equal([...checkout.matchAll(/routerLink="\/carrito"/g)].length, 1);
+  assert.match(checkout, /routerLink="\/carrito"[^>]*><app-icon[^>]*crystal="edit"[^>]*\/\> Editar pedido/);
+  assert.match(checkout, /crystal="confirmed"/);
   assert.doesNotMatch(checkout, /path: 'checkout\/2'|stepper|paso 2/i);
 });
 
@@ -340,7 +340,7 @@ test('F03.1: el carrito gestiona el cupón y checkout muestra el desglose', () =
   const control = read('src/app/shared/ui/coupon-entry.component.html');
   assert.match(cartPage, /<app-coupon-entry/);
   assert.match(control, /Código de descuento/);
-  assert.match(control, />Aplicar</);
+  assert.match(control, /crystal="coupon"[^>]*\/> Aplicar</);
   assert.match(control, />Quitar</);
   assert.doesNotMatch(checkout, /<app-coupon-entry|>Aplicar<|>Quitar</);
   assert.match(checkout, /Cupón {{ quote.code }}/);
@@ -474,6 +474,17 @@ test('hotfix visual: Pago continua el fondo de checkout y el carrito no infla al
   assert.match(app, /\.page-content\{[^}]*flex:1/);
   assert.doesNotMatch(cartCss, /min-height:\s*calc\(100vh/);
   assert.match(cartCss, /padding-bottom: 2\.4rem/);
+});
+
+test('Bizum muestra solo instrucciones antes de crear el pedido', () => {
+  const checkout = checkoutView();
+  const receipt = read('src/app/shared/ui/bizum-receipt.component.ts');
+  assert.match(checkout, /<app-bizum-receipt \[instructionsOnly\]="true"\s*\/>/);
+  assert.match(checkout, /@if \(showCompletedBizumReceipt\(\)\)\s*\{[^}]*<app-bizum-receipt \[orderId\]="orderId\(\)"\s*\/>/);
+  const instructions = receipt.split('@if (instructionsOnly()) {')[1]?.split('} @else {')[0];
+  assert.ok(instructions);
+  assert.match(instructions, /Confirma tu pedido[\s\S]*Realiza el pago y envía el justificante[\s\S]*Verificación y confirmación/);
+  assert.doesNotMatch(instructions, /<a\b|\[href\]|mailto:|wa\.me/);
 });
 
 test('W-Y: reserva de pago en confirmación, admin y catálogo', () => {
